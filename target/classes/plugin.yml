@@ -24,6 +24,15 @@ commands:
     description: Teleport to your team's Raid Claim base
     usage: /raidclaim
 
+  raidconfig:
+    description: View or change a config setting in-game (admin)
+    usage: /raidconfig <setting> [value]
+    permission: lifestealraid.admin
+  raidreload:
+    description: Reload config.yml (admin)
+    usage: /raidreload
+    permission: lifestealraid.admin
+
 permissions:
   lifestealraid.admin:
     description: Admin commands

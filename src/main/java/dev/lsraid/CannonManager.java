@@ -380,7 +380,7 @@ public final class CannonManager {
         var cfg = plugin.getConfig();
         Player src = Bukkit.getPlayer(sid);
         double radius = cfg.getDouble("cannon.radius", 4.5);
-        plugin.raids.detonate(src, sid, impact, radius, cfg.getInt("cannon.block-damage", 30), false,
+        plugin.raids.detonate(src, sid, impact, radius, radius, cfg.getInt("cannon.block-damage", 30), false,
                 cfg.getDouble("cannon.chest-damage-percent", 15), true);
         double ed = cfg.getDouble("cannon.entity-damage", 6.0);
         if (ed > 0) {

@@ -73,10 +73,14 @@ block-hp:
 # A Claim Chest is damaged when it is within the blast radius. It breaks at 0% (100% total).
 creeper-charge:
   fuse-ticks: 50            # 2.5 seconds
+  # Within radius, only soft-blocks (sand defenses) are cleared.
   radius: 8
-  # Soft blocks (sand, gravel, cobble, dirt, wood, wool...) are always destroyed.
-  block-damage: 5           # damage to other blocks (normal = 10 HP)
-  chest-damage-percent: 25  # 4 charges destroy a Claim Chest
+  # Within hard-radius every block takes block-damage (about a vanilla creeper hole).
+  hard-radius: 3
+  block-damage: 10          # normal blocks = 10 HP, obsidian = 40 (4 charges)
+  chest-damage-percent: 25  # 4 charges destroy a Claim Chest (if within radius)
+  # Blocks always cleared within radius. "#name" = a Minecraft block tag.
+  soft-blocks: [SAND, RED_SAND, GRAVEL, SUSPICIOUS_SAND, SUSPICIOUS_GRAVEL, SOUL_SAND, "#concrete_powder"]
 
 raid-tnt:
   fuse-ticks: 80

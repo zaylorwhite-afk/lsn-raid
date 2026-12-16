@@ -58,7 +58,23 @@ public final class RaidManager {
         reloadHp();
     }
 
-    private void reloadHp() {
+    private final Set<Material> softBlocks = EnumSet.noneOf(Material.class);
+
+    /** Re-reads block HP and the soft-block list from config (used by /raidreload and /raidconfig). */
+    public void reloadHp() {
+        softBlocks.clear();
+        List<String> soft = plugin.getConfig().getStringList("creeper-charge.soft-blocks");
+        if (soft.isEmpty()) soft = List.of("SAND", "RED_SAND", "GRAVEL", "SUSPICIOUS_SAND", "SUSPICIOUS_GRAVEL",
+                "SOUL_SAND", "#concrete_powder");
+        for (String k : soft) {
+            if (k.startsWith("#")) {
+                Tag<Material> tag = Bukkit.getTag(Tag.REGISTRY_BLOCKS, NamespacedKey.minecraft(k.substring(1).toLowerCase()), Material.class);
+                if (tag != null) softBlocks.addAll(tag.getValues());
+            } else {
+                Material m = Material.matchMaterial(k);
+                if (m != null) softBlocks.add(m);
+            }
+        }
         hpOverrides.clear();
         defaultHp = plugin.getConfig().getInt("block-hp.default", 10);
         var sec = plugin.getConfig().getConfigurationSection("block-hp.materials");
@@ -207,12 +223,7 @@ public final class RaidManager {
     }
 
     public boolean isSoft(Material m) {
-        return m == Material.SAND || m == Material.RED_SAND || m == Material.GRAVEL || m == Material.SUSPICIOUS_SAND
-                || m == Material.SUSPICIOUS_GRAVEL || m == Material.COBBLESTONE || m == Material.MOSSY_COBBLESTONE
-                || m == Material.DIRT || m == Material.COARSE_DIRT || m == Material.SOUL_SAND || m == Material.SOUL_SOIL
-                || Tag.CONCRETE_POWDER.isTagged(m) || Tag.WOOL.isTagged(m)
-                || Tag.PLANKS.isTagged(m) || Tag.LOGS.isTagged(m) || Tag.WOODEN_DOORS.isTagged(m)
-                || Tag.WOODEN_TRAPDOORS.isTagged(m) || Tag.WOODEN_FENCES.isTagged(m);
+        return softBlocks.contains(m);
     }
 
     /** True for blocks raid tools must never break (bedrock, Claim Chests, cannons...). */
@@ -325,7 +336,7 @@ public final class RaidManager {
      * unshielded enemy claims (and wilderness blocks weak enough to break outright).
      * Returns false if it fizzled because of a shield.
      */
-    public boolean detonate(Player src, UUID srcId, Location center, double radius, int dmg,
+    public boolean detonate(Player src, UUID srcId, Location center, double radius, double hardRadius, int dmg,
                             boolean soft, double chestPct, boolean big) {
         World w = center.getWorld();
         List<Claim> targets = new ArrayList<>();
@@ -352,20 +363,25 @@ public final class RaidManager {
         int r = (int) Math.ceil(radius);
         int bx = center.getBlockX(), by = center.getBlockY(), bz = center.getBlockZ();
         double r2 = radius * radius;
+        double h2 = Math.min(hardRadius, radius) * Math.min(hardRadius, radius);
         for (int dx = -r; dx <= r; dx++) {
             for (int dy = -r; dy <= r; dy++) {
                 for (int dz = -r; dz <= r; dz++) {
-                    if (dx * dx + dy * dy + dz * dz > r2) continue;
+                    int d2 = dx * dx + dy * dy + dz * dz;
+                    if (d2 > r2) continue;
                     int x = bx + dx, y = by + dy, z = bz + dz;
                     if (y < w.getMinHeight() || y >= w.getMaxHeight()) continue;
                     if (!w.isChunkLoaded(x >> 4, z >> 4)) continue;
+                    Block blk = w.getBlockAt(x, y, z);
+                    // Outside the hard radius only soft (sand-type) blocks are affected.
+                    if (d2 > h2 && !(soft && isSoft(blk.getType()))) continue;
                     Claim c = plugin.claims.at(w, x >> 4, z >> 4);
                     if (c == null) {
-                        if (wilderness) damageBlock(null, w.getBlockAt(x, y, z), dmg, soft);
+                        if (wilderness) damageBlock(null, blk, dmg, soft);
                         continue;
                     }
                     if (!targets.contains(c)) continue;
-                    damageBlock(c, w.getBlockAt(x, y, z), dmg, soft);
+                    damageBlock(c, blk, dmg, soft);
                 }
             }
         }

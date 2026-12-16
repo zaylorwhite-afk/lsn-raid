@@ -31,6 +31,16 @@ public final class Commands implements CommandExecutor, TabCompleter {
                 else Util.msg(s, "Players only.");
             }
             case "raidclaim" -> raidClaim(s);
+            case "raidreload" -> {
+                if (!s.hasPermission("lifestealraid.admin")) {
+                    Util.msg(s, "<red>No permission.");
+                    return true;
+                }
+                plugin.reloadConfig();
+                plugin.raids.reloadHp();
+                Util.msg(s, "<green>LifestealRaid config reloaded.");
+            }
+            case "raidconfig" -> raidConfig(s, a);
             default -> {
                 return false;
             }
@@ -325,6 +335,51 @@ public final class Commands implements CommandExecutor, TabCompleter {
         return l;
     }
 
+    // ---------------------------------------------------------------- /raidconfig
+
+    private void raidConfig(CommandSender s, String[] a) {
+        if (!s.hasPermission("lifestealraid.admin")) {
+            Util.msg(s, "<red>No permission.");
+            return;
+        }
+        if (a.length == 0) {
+            Util.msg(s, "<gray>Usage: <yellow>/raidconfig <setting> [value]  <gray>e.g. /raidconfig creeper-charge.radius 6");
+            return;
+        }
+        String key = a[0];
+        var cfg = plugin.getConfig();
+        if (!cfg.contains(key) || cfg.isConfigurationSection(key)) {
+            Util.msg(s, "<red>Unknown setting: " + key);
+            return;
+        }
+        Object cur = cfg.get(key);
+        if (a.length == 1) {
+            Util.msg(s, "<yellow>" + key + " <gray>= <white>" + cur);
+            return;
+        }
+        String raw = String.join(" ", Arrays.copyOfRange(a, 1, a.length));
+        Object val;
+        try {
+            if (cur instanceof Integer || cur instanceof Long) val = Integer.parseInt(raw);
+            else if (cur instanceof Number) val = Double.parseDouble(raw);
+            else if (cur instanceof Boolean) {
+                if (!raw.equalsIgnoreCase("true") && !raw.equalsIgnoreCase("false")) throw new NumberFormatException();
+                val = Boolean.parseBoolean(raw);
+            } else if (cur instanceof List<?>) {
+                List<String> l = new ArrayList<>();
+                for (String part : raw.split("[,\\s]+")) if (!part.isEmpty()) l.add(part);
+                val = l;
+            } else val = raw;
+        } catch (NumberFormatException ex) {
+            Util.msg(s, "<red>" + key + " needs a " + (cur instanceof Boolean ? "true/false" : "number") + " value.");
+            return;
+        }
+        cfg.set(key, val);
+        plugin.saveConfig();
+        plugin.raids.reloadHp();
+        Util.msg(s, "<green>Set <yellow>" + key + " <green>to <white>" + val + "<green>. Saved.");
+    }
+
     // ---------------------------------------------------------------- /raidclaim
 
     private void raidClaim(CommandSender s) {
@@ -358,6 +413,14 @@ public final class Commands implements CommandExecutor, TabCompleter {
             if (a.length == 1) out.addAll(List.of("info", "invite", "accept", "kick", "leave", "unclaim"));
             else if (a.length == 2 && (a[0].equalsIgnoreCase("invite") || a[0].equalsIgnoreCase("kick"))) {
                 for (Player p : Bukkit.getOnlinePlayers()) out.add(p.getName());
+            }
+        } else if (n.equals("raidconfig")) {
+            if (a.length == 1) {
+                for (String k : plugin.getConfig().getKeys(true)) {
+                    if (!plugin.getConfig().isConfigurationSection(k)) out.add(k);
+                }
+            } else if (a.length == 2 && plugin.getConfig().contains(a[0])) {
+                out.add(String.valueOf(plugin.getConfig().get(a[0])));
             }
         } else if (n.equals("raidgive")) {
             if (a.length == 1) for (Player p : Bukkit.getOnlinePlayers()) out.add(p.getName());

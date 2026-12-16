@@ -116,7 +116,7 @@ public final class BlockListener implements Listener {
                 UUID sid = p.getUniqueId();
                 Util.consume(p, e.getHand());
                 plugin.raids.armCharge(p, b, Material.TNT, cfg.getInt("raid-tnt.fuse-ticks", 80), () ->
-                        plugin.raids.detonate(Bukkit.getPlayer(sid), sid, center, radius,
+                        plugin.raids.detonate(Bukkit.getPlayer(sid), sid, center, radius, radius,
                                 cfg.getInt("raid-tnt.block-damage", 20), false,
                                 cfg.getDouble("raid-tnt.chest-damage-percent", 10), true));
             }

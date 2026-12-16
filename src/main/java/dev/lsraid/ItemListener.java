@@ -132,7 +132,7 @@ public final class ItemListener implements Listener {
         Util.consume(p, EquipmentSlot.HAND);
         plugin.raids.armCharge(p, t, Material.CREEPER_HEAD, cfg.getInt("creeper-charge.fuse-ticks", 50), () ->
                 plugin.raids.detonate(Bukkit.getPlayer(sid), sid, t.getLocation().add(0.5, 0.5, 0.5), radius,
-                        cfg.getInt("creeper-charge.block-damage", 5), true,
+                        cfg.getDouble("creeper-charge.hard-radius", 3), cfg.getInt("creeper-charge.block-damage", 10), true,
                         cfg.getDouble("creeper-charge.chest-damage-percent", 25), true));
     }
 
