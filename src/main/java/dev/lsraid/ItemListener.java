@@ -9,32 +9,30 @@ import org.bukkit.block.data.Bisected;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.block.data.Openable;
 import org.bukkit.block.data.type.Door;
-import org.bukkit.entity.ArmorStand;
-import org.bukkit.entity.Player;
-import org.bukkit.entity.TNTPrimed;
+import io.papermc.paper.event.player.PrePlayerAttackEntityEvent;
+import org.bukkit.entity.*;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
-import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.inventory.PrepareItemCraftEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.scheduler.BukkitRunnable;
-import org.bukkit.util.Vector;
+import org.bukkit.util.Transformation;
+import org.joml.AxisAngle4f;
+import org.joml.Vector3f;
 
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
-/** Right-click behaviour of raid items, the Cannon entity, and craft protection. */
+/** Right-click behaviour of raid items, cannon hitboxes, spawner stacking and craft protection. */
 public final class ItemListener implements Listener {
     private final LifestealRaid plugin;
     private final Map<UUID, Long> clickDedupe = new HashMap<>();
-    private final Map<UUID, Long> cannonCd = new HashMap<>();
     private final Map<UUID, Long> finderCd = new HashMap<>();
     private final Map<UUID, Long> lockCd = new HashMap<>();
 
@@ -44,28 +42,66 @@ public final class ItemListener implements Listener {
 
     @EventHandler(priority = EventPriority.NORMAL)
     public void onInteract(PlayerInteractEvent e) {
+        Player p = e.getPlayer();
+        Action a = e.getAction();
+        Block clicked = e.getClickedBlock();
+
+        // Right-clicking a Cannon chest acts like clicking its hitbox.
+        if (a == Action.RIGHT_CLICK_BLOCK && clicked != null) {
+            CannonManager.Cannon can = plugin.cannons.at(clicked);
+            if (can != null) {
+                e.setCancelled(true);
+                if (e.getHand() == EquipmentSlot.HAND && !dedupe(p)) plugin.cannons.use(p, can);
+                return;
+            }
+        }
+
         ItemStack item = e.getItem();
+        // Spawner stacking: right-click a spawner with a custom spawner item.
+        EntityType spawnerType = plugin.items.spawnerType(item);
+        if (spawnerType != null && a == Action.RIGHT_CLICK_BLOCK && clicked != null
+                && clicked.getType() == Material.SPAWNER && !p.isSneaking()) {
+            e.setCancelled(true);
+            if (e.getHand() != EquipmentSlot.HAND) return;
+            Claim c = plugin.claims.at(clicked);
+            if (c != null && !plugin.claims.isMember(c, p.getUniqueId()) && !p.hasPermission("lifestealraid.bypass")) {
+                p.sendActionBar(Util.c("<red>This land is claimed!"));
+                return;
+            }
+            if (plugin.spawners.tryStack(p, clicked, spawnerType)) Util.consume(p, EquipmentSlot.HAND);
+            return;
+        }
+
         RaidItem ri = plugin.items.identify(item);
         if (ri == null) return;
         if (e.getHand() != EquipmentSlot.HAND) {
-            if (ri == RaidItem.CREEPER_CHARGE || ri == RaidItem.CANNON || ri == RaidItem.CLAIM_FINDER) e.setCancelled(true);
+            switch (ri) {
+                case CREEPER_CHARGE, CANNON_ROUND, CLAIM_FINDER, RAVAGER_RAM -> e.setCancelled(true);
+                default -> {
+                }
+            }
             return;
         }
-        Player p = e.getPlayer();
-        Action a = e.getAction();
         boolean right = a == Action.RIGHT_CLICK_AIR || a == Action.RIGHT_CLICK_BLOCK;
         switch (ri) {
             case CREEPER_CHARGE -> {
                 e.setCancelled(true);
                 if (a == Action.RIGHT_CLICK_BLOCK) placeCreeper(p, e);
             }
-            case CANNON -> {
+            case CANNON_ROUND -> {
                 e.setCancelled(true);
-                if (a == Action.RIGHT_CLICK_BLOCK) placeCannon(p, e);
+                if (right) p.sendActionBar(Util.c("<gray>Right-click a Cannon to shoot."));
             }
             case CLAIM_FINDER -> {
                 e.setCancelled(true);
                 if (right) useFinder(p);
+            }
+            case RAVAGER_RAM -> {
+                e.setCancelled(true);
+                if (a == Action.RIGHT_CLICK_BLOCK) plugin.ravagers.spawn(p, clicked.getRelative(e.getBlockFace()));
+            }
+            case HERMES_ARTIFACT, FERTILIZER_ARTIFACT -> {
+                if (right) e.setCancelled(true);
             }
             case LOCKPICK -> {
                 if (a == Action.RIGHT_CLICK_BLOCK) useLockpick(e, p, item);
@@ -75,103 +111,62 @@ public final class ItemListener implements Listener {
         }
     }
 
+    private boolean dedupe(Player p) {
+        long now = System.currentTimeMillis();
+        Long last = clickDedupe.put(p.getUniqueId(), now);
+        return last != null && now - last < 200;
+    }
+
     // ---------------------------------------------------------------- creeper charge
 
     private void placeCreeper(Player p, PlayerInteractEvent e) {
         Block t = e.getClickedBlock().getRelative(e.getBlockFace());
-        Location l = t.getLocation().add(0.5, 0, 0.5);
-        double radius = plugin.getConfig().getDouble("creeper-charge.radius", 8);
-        if (!plugin.raids.useCheck(p, l, radius)) return;
-        TNTPrimed tnt = l.getWorld().spawn(l, TNTPrimed.class);
-        tnt.setFuseTicks(plugin.getConfig().getInt("creeper-charge.fuse-ticks", 50));
-        tnt.getPersistentDataContainer().set(plugin.keyEnt, PersistentDataType.STRING, "creeper_charge");
-        tnt.getPersistentDataContainer().set(plugin.keyOwner, PersistentDataType.STRING, p.getUniqueId().toString());
+        if (!t.isPassable()) {
+            Util.msg(p, "<red>No room for a Creeper Charge here.");
+            return;
+        }
+        var cfg = plugin.getConfig();
+        double radius = cfg.getDouble("creeper-charge.radius", 8);
+        if (!plugin.raids.useCheck(p, t.getLocation().add(0.5, 0.5, 0.5), radius)) return;
+        UUID sid = p.getUniqueId();
         Util.consume(p, EquipmentSlot.HAND);
+        plugin.raids.armCharge(p, t, Material.CREEPER_HEAD, cfg.getInt("creeper-charge.fuse-ticks", 50), () ->
+                plugin.raids.detonate(Bukkit.getPlayer(sid), sid, t.getLocation().add(0.5, 0.5, 0.5), radius,
+                        cfg.getInt("creeper-charge.block-damage", 5), true,
+                        cfg.getDouble("creeper-charge.chest-damage-percent", 25), true));
     }
 
-    // ---------------------------------------------------------------- cannon
+    // ---------------------------------------------------------------- cannon hitbox
 
-    private void placeCannon(Player p, PlayerInteractEvent e) {
-        Block target = e.getClickedBlock().getRelative(e.getBlockFace());
-        if (!target.getType().isAir() && !target.isPassable()) {
-            Util.msg(p, "<red>Not enough room for a Cannon here.");
+    @EventHandler(priority = EventPriority.NORMAL)
+    public void onHitboxClick(PlayerInteractEntityEvent e) {
+        CannonManager.Cannon can = plugin.cannons.byEntity(e.getRightClicked());
+        if (can == null) {
+            if (plugin.cannons.isCannonEntity(e.getRightClicked())) e.setCancelled(true);
             return;
         }
-        Claim c = plugin.claims.at(target);
-        if (c != null && !plugin.claims.isMember(c, p.getUniqueId())) {
-            Util.msg(p, "<red>Cannons must be placed outside enemy claims.");
-            return;
-        }
-        float yaw = Math.round(p.getLocation().getYaw() / 45f) * 45f;
-        Location loc = target.getLocation().add(0.5, 0, 0.5);
-        loc.setYaw(yaw);
-        ArmorStand as = target.getWorld().spawn(loc, ArmorStand.class);
-        as.setGravity(false);
-        as.setArms(false);
-        as.setBasePlate(false);
-        as.setPersistent(true);
-        as.setRotation(yaw, 0f);
-        as.getEquipment().setHelmet(new ItemStack(Material.DISPENSER));
-        as.setCustomNameVisible(true);
-        double max = plugin.raids.cannonMaxHp();
-        as.getPersistentDataContainer().set(plugin.keyEnt, PersistentDataType.STRING, "cannon");
-        as.getPersistentDataContainer().set(plugin.keyOwner, PersistentDataType.STRING, p.getUniqueId().toString());
-        as.getPersistentDataContainer().set(plugin.keyHp, PersistentDataType.DOUBLE, max);
-        plugin.raids.updateCannonName(as, max);
-        Util.consume(p, EquipmentSlot.HAND);
-        Util.msg(p, "<green>Cannon placed. Right-click it with a Cannon Round to fire.");
+        e.setCancelled(true);
+        if (e.getHand() != EquipmentSlot.HAND || dedupe(e.getPlayer())) return;
+        plugin.cannons.use(e.getPlayer(), can);
     }
 
     @EventHandler(priority = EventPriority.NORMAL)
-    public void onCannonClick(PlayerInteractEntityEvent e) {
-        if (!(e.getRightClicked() instanceof ArmorStand as) || !plugin.raids.isCannon(as)) return;
+    public void onHitboxAttack(PrePlayerAttackEntityEvent e) {
+        CannonManager.Cannon can = plugin.cannons.byEntity(e.getAttacked());
+        if (can == null) return;
         e.setCancelled(true);
-        if (e.getHand() != EquipmentSlot.HAND) return;
-        Player p = e.getPlayer();
-        long now = System.currentTimeMillis();
-        Long last = clickDedupe.put(p.getUniqueId(), now);
-        if (last != null && now - last < 250) return;
-        ItemStack hand = p.getInventory().getItemInMainHand();
-        if (plugin.items.identify(hand) != RaidItem.CANNON_ROUND) {
-            p.sendActionBar(Util.c("<red>Hold a Cannon Round to fire."));
-            return;
-        }
-        long ready = cannonCd.getOrDefault(as.getUniqueId(), 0L);
-        if (now < ready) {
-            p.sendActionBar(Util.c("<red>Reloading... " + ((ready - now) / 1000 + 1) + "s"));
-            return;
-        }
-        cannonCd.put(as.getUniqueId(), now + plugin.getConfig().getLong("cannon.cooldown-seconds", 5) * 1000);
-        Util.consume(p, EquipmentSlot.HAND);
-        plugin.raids.fireCannon(as, p);
-    }
-
-    @EventHandler(priority = EventPriority.NORMAL)
-    public void onCannonDamage(EntityDamageEvent e) {
-        if (!(e.getEntity() instanceof ArmorStand as) || !plugin.raids.isCannon(as)) return;
-        e.setCancelled(true);
-        switch (e.getCause()) {
-            case ENTITY_ATTACK, ENTITY_SWEEP_ATTACK, PROJECTILE, BLOCK_EXPLOSION, ENTITY_EXPLOSION -> {
-            }
-            default -> {
-                return;
-            }
-        }
-        double hp = as.getPersistentDataContainer().getOrDefault(plugin.keyHp, PersistentDataType.DOUBLE,
-                plugin.raids.cannonMaxHp()) - Math.max(1.0, e.getDamage());
-        if (hp <= 0) {
-            Location l = as.getLocation().add(0, 1, 0);
-            as.getWorld().spawnParticle(Particle.EXPLOSION, l, 2);
-            as.getWorld().playSound(l, Sound.ENTITY_GENERIC_EXPLODE, 1f, 1f);
-            cannonCd.remove(as.getUniqueId());
-            as.remove();
-        } else {
-            as.getPersistentDataContainer().set(plugin.keyHp, PersistentDataType.DOUBLE, hp);
-            plugin.raids.updateCannonName(as, hp);
-        }
+        plugin.cannons.hit(e.getPlayer(), can);
     }
 
     // ---------------------------------------------------------------- claim finder
+
+    private void info(Player p, Claim c) {
+        p.sendMessage(Util.c("<gold><bold>" + Util.name(c.owner) + "'s Claim"));
+        p.sendMessage(Util.c("<gray>Leader: <white>" + Util.name(c.owner)));
+        p.sendMessage(Util.c("<gray>Power: <white>" + plugin.claims.power(c)));
+        p.sendMessage(Util.c("<gray>Claim Size: <white>" + c.chunks.size() + " chunk" + (c.chunks.size() == 1 ? "" : "s")));
+        p.sendMessage(Util.c("<gray>Shield: " + plugin.shields.enabledText(c)));
+    }
 
     private void useFinder(Player p) {
         UUID me = p.getUniqueId();
@@ -180,30 +175,23 @@ public final class ItemListener implements Listener {
         if (cd != null && now < cd) return;
         finderCd.put(me, now + plugin.getConfig().getLong("claim-finder.cooldown-seconds", 3) * 1000);
 
+        ItemStack hand = p.getInventory().getItemInMainHand();
+        int uses = plugin.items.usesLeft(hand);
+        if (uses <= 0) {
+            p.sendMessage(Util.c("<red>You have no more uses for this item."));
+            return;
+        }
+
         Claim here = plugin.claims.at(p.getLocation());
-        if (here != null && !here.fob && !plugin.claims.isMember(here, me)) {
-            if (plugin.shields.isShielded(here)) {
-                plugin.raids.shieldMsg(p, here);
-                return;
-            }
-            plugin.raids.triggerRaid(here, p, p.getLocation());
-            Util.msg(p, "<aqua>Claim owner: <white>" + Util.name(here.owner));
-            Util.msg(p, "<aqua>Shield: " + plugin.shields.statusText(here));
+        if (here != null && !here.fob) {
             Location chest = here.chestLocation();
-            if (chest != null && chest.getWorld() == p.getWorld()) {
-                Location eye = p.getEyeLocation();
-                Vector dir = chest.clone().add(0.5, 0.5, 0.5).toVector().subtract(eye.toVector());
-                double len = dir.length();
-                if (len > 0.01) {
-                    dir.normalize();
-                    for (double d = 1.5; d <= Math.min(len, 14); d += 0.5) {
-                        Location pt = eye.clone().add(dir.clone().multiply(d)).add(0, -0.4, 0);
-                        p.getWorld().spawnParticle(Particle.END_ROD, pt, 1, 0, 0, 0, 0);
-                    }
-                }
-                p.playSound(p.getLocation(), Sound.ENTITY_ENDER_EYE_LAUNCH, 1f, 1.2f);
-            }
+            if (chest == null || chest.getWorld() != p.getWorld()) return;
+            info(p, here);
+            highlightChest(p, chest);
+            p.playSound(p.getLocation(), Sound.ENTITY_ENDER_EYE_LAUNCH, 1f, 1.2f);
         } else {
+            int range = plugin.getConfig().getInt("claim-finder.range-chunks", 15);
+            int pcx = p.getLocation().getBlockX() >> 4, pcz = p.getLocation().getBlockZ() >> 4;
             Claim best = null;
             double bestD = Double.MAX_VALUE;
             double tx = 0, tz = 0;
@@ -211,47 +199,77 @@ public final class ItemListener implements Listener {
                 if (c.fob || c.world == null || !c.world.equals(p.getWorld().getName())) continue;
                 if (plugin.claims.isMember(c, me)) continue;
                 for (long k : c.chunks) {
-                    double cx = ((int) (k >> 32)) * 16 + 8;
-                    double cz = ((int) k) * 16 + 8;
-                    double d = Math.hypot(cx - p.getX(), cz - p.getZ());
+                    int cx = (int) (k >> 32), cz = (int) k;
+                    if (Math.max(Math.abs(cx - pcx), Math.abs(cz - pcz)) > range) continue;
+                    double x = cx * 16 + 8, z = cz * 16 + 8;
+                    double d = Math.hypot(x - p.getX(), z - p.getZ());
                     if (d < bestD) {
                         bestD = d;
                         best = c;
-                        tx = cx;
-                        tz = cz;
+                        tx = x;
+                        tz = z;
                     }
                 }
             }
-            double range = plugin.getConfig().getDouble("claim-finder.range-blocks", 500);
-            if (best == null || bestD > range) {
-                Util.msg(p, "<red>No enemy claim found within " + (int) range + " blocks.");
-            } else {
-                final double dist = Math.max(1.0, bestD);
-                Util.msg(p, "<aqua>Nearest enemy claim is about <white>" + (int) dist + " blocks <aqua>to the <white>"
-                        + Util.compass(tx - p.getX(), tz - p.getZ()) + "<aqua>. Shield: " + plugin.shields.statusText(best));
-                p.playSound(p.getLocation(), Sound.ENTITY_ENDER_EYE_LAUNCH, 1f, 1f);
-                final Vector dir = new Vector(tx - p.getX(), 0, tz - p.getZ()).normalize();
-                final Location start = p.getEyeLocation();
-                new BukkitRunnable() {
-                    final Location pos = start.clone();
-                    int t = 0;
-
-                    @Override
-                    public void run() {
-                        if (t++ >= 60 || pos.distance(start) > dist) {
-                            cancel();
-                            return;
-                        }
-                        pos.add(dir.clone().multiply(1.2));
-                        pos.getWorld().spawnParticle(Particle.END_ROD, pos, 2, 0.05, 0.05, 0.05, 0.0);
-                    }
-                }.runTaskTimer(plugin, 1L, 1L);
+            if (best == null) {
+                p.sendMessage(Util.c("<red>No bases found within " + range + " chunks."));
+                return;
             }
+            Location eye = p.getEyeLocation();
+            Location target = new Location(p.getWorld(), tx, eye.getY(), tz);
+            p.getWorld().spawn(eye, EnderSignal.class, s -> {
+                s.setTargetLocation(target);
+                s.setDropItem(false);
+                s.setItem(new ItemStack(Material.ENDER_EYE));
+            });
+            p.playSound(p.getLocation(), Sound.ENTITY_ENDER_EYE_LAUNCH, 1f, 1f);
+            info(p, best);
+            p.sendMessage(Util.c("<gray>Distance: <white>~" + (int) bestD + " blocks <gray>(" + Util.compass(tx - p.getX(), tz - p.getZ()) + ")"));
         }
-        if (Math.random() < plugin.getConfig().getDouble("claim-finder.break-chance", 0.25)) {
-            Util.consume(p, EquipmentSlot.HAND);
-            Util.msg(p, "<red>Your Claim Finder shattered!");
-        }
+        p.getInventory().setItemInMainHand(plugin.items.withUses(hand, uses - 1));
+    }
+
+    /** Glowing marker + distance tag on the Claim Chest, only visible to this player, through walls. */
+    private void highlightChest(Player p, Location chest) {
+        World w = chest.getWorld();
+        int seconds = plugin.getConfig().getInt("claim-finder.highlight-seconds", 15);
+        BlockDisplay box = w.spawn(chest.clone().add(-0.01, -0.01, -0.01), BlockDisplay.class, d -> {
+            d.setPersistent(false);
+            d.setVisibleByDefault(false);
+            d.setBlock(Material.YELLOW_STAINED_GLASS.createBlockData());
+            d.setTransformation(new Transformation(new Vector3f(), new AxisAngle4f(),
+                    new Vector3f(1.02f, 1.02f, 1.02f), new AxisAngle4f()));
+            d.setGlowing(true);
+            d.setGlowColorOverride(Color.ORANGE);
+            d.setBrightness(new Display.Brightness(15, 15));
+            d.setViewRange(4f);
+        });
+        Location tagLoc = chest.clone().add(0.5, 1.6, 0.5);
+        TextDisplay tag = w.spawn(tagLoc, TextDisplay.class, d -> {
+            d.setPersistent(false);
+            d.setVisibleByDefault(false);
+            d.setBillboard(Display.Billboard.CENTER);
+            d.setSeeThrough(true);
+            d.setShadowed(true);
+            d.setViewRange(4f);
+            d.text(Util.c("<gold>claimchest <white>[" + (int) p.getLocation().distance(tagLoc) + "m]"));
+        });
+        p.showEntity(plugin, box);
+        p.showEntity(plugin, tag);
+        new BukkitRunnable() {
+            int left = seconds;
+
+            @Override
+            public void run() {
+                if (left-- <= 0 || !p.isOnline() || p.getWorld() != w) {
+                    box.remove();
+                    tag.remove();
+                    cancel();
+                    return;
+                }
+                tag.text(Util.c("<gold>claimchest <white>[" + (int) p.getLocation().distance(tagLoc) + "m]"));
+            }
+        }.runTaskTimer(plugin, 0L, 20L);
     }
 
     // ---------------------------------------------------------------- lockpick

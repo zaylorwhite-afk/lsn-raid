@@ -1,6 +1,7 @@
 package dev.lsraid;
 
-import org.bukkit.NamespacedKey;
+import org.bukkit.Location;
+import org.bukkit.World;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.plugin.PluginManager;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -12,26 +13,29 @@ public final class LifestealRaid extends JavaPlugin {
     public ItemManager items;
     public ShieldManager shields;
     public RaidManager raids;
+    public CannonManager cannons;
+    public SpawnerManager spawners;
+    public ArtifactManager artifacts;
+    public RavagerManager ravagers;
     public Economy economy;
     public Gui gui;
-
-    /** Entity PDC keys: type of tagged entity (cannon / creeper_charge / raid_tnt), owner UUID, cannon HP. */
-    public NamespacedKey keyEnt;
-    public NamespacedKey keyOwner;
-    public NamespacedKey keyHp;
+    public final Holograms holograms = new Holograms();
 
     @Override
     public void onEnable() {
         saveDefaultConfig();
-        keyEnt = new NamespacedKey(this, "ent_type");
-        keyOwner = new NamespacedKey(this, "owner");
-        keyHp = new NamespacedKey(this, "hp");
 
         items = new ItemManager(this);
         claims = new ClaimManager(this);
         claims.load();
+        cannons = new CannonManager(this);
+        cannons.load();
+        spawners = new SpawnerManager(this);
+        spawners.load();
         shields = new ShieldManager(this);
         raids = new RaidManager(this);
+        artifacts = new ArtifactManager(this);
+        ravagers = new RavagerManager(this);
         economy = new Economy(this);
         gui = new Gui(this);
         items.registerRecipes();
@@ -42,6 +46,8 @@ public final class LifestealRaid extends JavaPlugin {
         pm.registerEvents(new ItemListener(this), this);
         pm.registerEvents(new PlayerListener(this), this);
         pm.registerEvents(gui, this);
+        pm.registerEvents(artifacts, this);
+        pm.registerEvents(ravagers, this);
 
         Commands cmds = new Commands(this);
         for (String n : List.of("claimchest", "claim", "raidgive", "raidrecipes", "raidclaim")) {
@@ -55,13 +61,47 @@ public final class LifestealRaid extends JavaPlugin {
         getServer().getScheduler().runTaskTimer(this, () -> {
             shields.tick();
             raids.tick();
+            artifacts.tick();
+            holograms.begin();
+            claimHolograms();
+            cannons.tick(holograms);
+            spawners.tick(holograms);
+            holograms.end();
         }, 20L, 20L);
-        getServer().getScheduler().runTaskTimer(this, () -> claims.saveIfDirty(), 1200L, 1200L);
+        getServer().getScheduler().runTaskTimer(this, () -> ravagers.tick(), 1L, 1L);
+        getServer().getScheduler().runTaskTimer(this, () -> {
+            claims.saveIfDirty();
+            cannons.saveIfDirty();
+            spawners.saveIfDirty();
+        }, 1200L, 1200L);
         getLogger().info("LifestealRaid enabled with " + claims.all().size() + " claims.");
+    }
+
+    private void claimHolograms() {
+        for (Claim c : claims.all()) {
+            if (c.fob) continue;
+            Location l = c.chestLocation();
+            if (l == null) continue;
+            World w = l.getWorld();
+            if (!w.isChunkLoaded(c.chestX >> 4, c.chestZ >> 4)) continue;
+            holograms.show("claim:" + c.id, l.clone().add(0.5, 1.35, 0.5), Util.c("<gold><bold>Claim Chest"));
+        }
     }
 
     @Override
     public void onDisable() {
+        holograms.removeAll();
+        if (cannons != null) {
+            cannons.removeEntities();
+            cannons.save();
+        }
+        if (spawners != null) spawners.save();
+        if (ravagers != null) ravagers.removeAll();
+        if (artifacts != null) artifacts.revokeAll();
+        if (raids != null) {
+            raids.removeCharges();
+            raids.restoreAllZones();
+        }
         if (claims != null) claims.save();
         if (items != null) items.unregisterRecipes();
     }

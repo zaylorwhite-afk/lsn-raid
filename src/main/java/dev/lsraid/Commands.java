@@ -194,7 +194,11 @@ public final class Commands implements CommandExecutor, TabCompleter {
         }
         boolean member = plugin.claims.isMember(c, p.getUniqueId());
         Util.msg(p, "<gold>Claim info" + (c.fob ? " (Raid Claim base)" : ""));
-        Util.msg(p, "<gray>Owner: <white>" + Util.name(c.owner));
+        Util.msg(p, "<gray>Leader: <white>" + Util.name(c.owner));
+        if (!c.fob) {
+            Util.msg(p, "<gray>Power: <white>" + plugin.claims.power(c) + " <gray>| Claim Size: <white>" + c.chunks.size()
+                    + " chunk" + (c.chunks.size() == 1 ? "" : "s") + " <gray>| Shield: " + plugin.shields.enabledText(c));
+        }
         Util.msg(p, "<gray>Chunk: <white>X " + (cx * 16) + " to " + (cx * 16 + 15) + ", Z " + (cz * 16) + " to " + (cz * 16 + 15));
         if (c.fob) {
             Util.msg(p, "<gray>Expires in: <white>" + Util.fmt((c.expires - System.currentTimeMillis()) / 1000));
@@ -230,7 +234,14 @@ public final class Commands implements CommandExecutor, TabCompleter {
             cl.getBlock().setType(org.bukkit.Material.AIR, false);
         }
         give(p, plugin.items.create(RaidItem.CLAIM_CHEST, 1));
-        Util.msg(p, "<green>Your claim was removed and your Claim Chest was returned.");
+        if (mine.artifacts != null) {
+            new ArrayList<>(mine.artifacts.getViewers()).forEach(v -> v.closeInventory());
+            for (ItemStack is : mine.artifacts.getContents()) {
+                if (is != null && !is.getType().isAir()) give(p, is);
+            }
+            mine.artifacts.clear();
+        }
+        Util.msg(p, "<green>Your claim was removed. Your Claim Chest and Artifacts were returned.");
     }
 
     // ---------------------------------------------------------------- /raidgive
@@ -250,6 +261,25 @@ public final class Commands implements CommandExecutor, TabCompleter {
             return;
         }
         RaidItem ri = RaidItem.byName(a[1]);
+        org.bukkit.entity.EntityType spawnerType = spawnerArg(a[1]);
+        if (ri == null && spawnerType != null) {
+            int amt = 1;
+            if (a.length >= 3) {
+                try {
+                    amt = Math.max(1, Math.min(2304, Integer.parseInt(a[2])));
+                } catch (NumberFormatException ex) {
+                    Util.msg(s, "<red>Invalid amount.");
+                    return;
+                }
+            }
+            while (amt > 0) {
+                int n = Math.min(amt, 64);
+                give(t, plugin.items.spawner(spawnerType, n));
+                amt -= n;
+            }
+            Util.msg(s, "<green>Gave " + a[1] + " to " + t.getName() + ".");
+            return;
+        }
         if (ri == null) {
             Util.msg(s, "<red>Unknown item. Items: " + String.join(", ", itemNames()));
             return;
@@ -264,16 +294,34 @@ public final class Commands implements CommandExecutor, TabCompleter {
             }
         }
         while (amt > 0) {
-            int n = ri == RaidItem.LOCKPICK ? 1 : Math.min(amt, 64);
+            int n = (plugin.items.hasUses(ri) || ri.isArtifact()) ? 1 : Math.min(amt, 64);
             give(t, plugin.items.create(ri, n));
             amt -= n;
         }
         Util.msg(s, "<green>Gave " + a[1] + " to " + t.getName() + ".");
     }
 
+    private static final List<String> SPAWNERS = List.of("iron_golem_spawner", "husk_spawner", "creeper_spawner",
+            "cave_spider_spawner", "zombie_spawner", "skeleton_spawner", "spider_spawner", "blaze_spawner",
+            "pig_spawner", "cow_spawner");
+
+    /** "iron_golem_spawner" -> IRON_GOLEM */
+    private org.bukkit.entity.EntityType spawnerArg(String s) {
+        String l = s.toLowerCase();
+        if (!l.endsWith("_spawner")) return null;
+        try {
+            org.bukkit.entity.EntityType t = org.bukkit.entity.EntityType.valueOf(
+                    l.substring(0, l.length() - "_spawner".length()).toUpperCase());
+            return t.isSpawnable() && t.isAlive() ? t : null;
+        } catch (IllegalArgumentException ex) {
+            return null;
+        }
+    }
+
     private List<String> itemNames() {
         List<String> l = new ArrayList<>();
         for (RaidItem r : RaidItem.values()) l.add(r.id);
+        l.addAll(SPAWNERS);
         return l;
     }
 

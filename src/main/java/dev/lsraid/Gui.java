@@ -32,6 +32,28 @@ public final class Gui implements Listener {
         }
     }
 
+    public static final class ArtifactHolder implements InventoryHolder {
+        final UUID claimId;
+        Inventory inv;
+
+        ArtifactHolder(UUID claimId) {
+            this.claimId = claimId;
+        }
+
+        @Override
+        public Inventory getInventory() {
+            return inv;
+        }
+    }
+
+    /** One shared 9-slot Artifacts inventory per claim. */
+    public static Inventory newArtifactInventory(UUID claimId) {
+        ArtifactHolder h = new ArtifactHolder(claimId);
+        Inventory inv = Bukkit.createInventory(h, 9, Util.c("<dark_purple>Artifacts"));
+        h.inv = inv;
+        return inv;
+    }
+
     public static final class RecipeHolder implements InventoryHolder {
         final RaidItem item; // null = menu
         Inventory inv;
@@ -117,10 +139,21 @@ public final class Gui implements Listener {
         inv.setItem(14, named(Material.SHIELD, "<light_purple><bold>Claim Shield", sh));
 
         List<String> info = new ArrayList<>();
+        info.add("<gray>Leader: <white>" + Util.name(c.owner));
+        info.add("<gray>Power: <white>" + plugin.claims.power(c));
+        info.add("<gray>Claim Size: <white>" + c.chunks.size() + " chunk" + (c.chunks.size() == 1 ? "" : "s"));
+        info.add("<gray>Shield: " + plugin.shields.enabledText(c));
         info.add("<gray>Claim Chest HP: <white>" + (int) Math.ceil(c.chestHp) + "%");
-        info.add("<gray>Chunks: <white>" + c.chunks.size());
         info.add("<gray>Raid active: " + (plugin.raids.raidActive(c) ? "<red>YES" : "<green>no"));
         inv.setItem(16, named(Material.COMPASS, "<gold><bold>Claim Info", info));
+
+        List<String> art = new ArrayList<>();
+        art.add("<gray>Store Artifacts here to activate them.");
+        art.add("<gold>Hermes <gray>(Legendary): flight in your claim");
+        art.add("<white>Fertilizer <gray>(Common): 2x crop growth");
+        art.add("<gray>Raiders get them if your Claim Chest breaks.");
+        art.add("<green>Click to open");
+        inv.setItem(22, named(Material.NETHER_STAR, "<dark_purple><bold>Artifacts", art));
     }
 
     private void expand(Player p, Claim c) {
@@ -160,10 +193,9 @@ public final class Gui implements Listener {
         RecipeHolder h = new RecipeHolder(null);
         Inventory inv = Bukkit.createInventory(h, 27, Util.c("<gold>Raid Recipes"));
         h.inv = inv;
-        RaidItem[] all = RaidItem.values();
-        for (int i = 0; i < all.length && i < 9; i++) {
-            ItemStack it = plugin.items.create(all[i], 1);
-            inv.setItem(9 + i, it);
+        List<RaidItem> all = plugin.items.craftable();
+        for (int i = 0; i < all.size() && i < 18; i++) {
+            inv.setItem(9 + i, plugin.items.create(all.get(i), 1));
         }
         p.openInventory(inv);
     }
@@ -205,6 +237,11 @@ public final class Gui implements Listener {
                     return;
                 }
                 case 12 -> expand(p, c);
+                case 22 -> {
+                    if (c.artifacts == null) c.artifacts = newArtifactInventory(c.id);
+                    p.openInventory(c.artifacts);
+                    return;
+                }
                 case 14 -> {
                     if (!owner) {
                         Util.msg(p, "<red>Only the claim owner can change the shield.");
@@ -223,23 +260,60 @@ public final class Gui implements Listener {
             fill(top, c, p);
             return;
         }
+        if (holder instanceof ArtifactHolder) {
+            if (!(e.getWhoClicked() instanceof Player p)) return;
+            boolean topClick = e.getClickedInventory() == top;
+            ItemStack incoming = null;
+            if (topClick) {
+                incoming = e.getCursor();
+                if (e.getClick() == org.bukkit.event.inventory.ClickType.NUMBER_KEY) {
+                    incoming = p.getInventory().getItem(e.getHotbarButton());
+                } else if (e.getClick() == org.bukkit.event.inventory.ClickType.SWAP_OFFHAND) {
+                    incoming = p.getInventory().getItemInOffHand();
+                }
+            } else if (e.isShiftClick()) {
+                incoming = e.getCurrentItem();
+            }
+            if (e.getAction() == org.bukkit.event.inventory.InventoryAction.COLLECT_TO_CURSOR) return;
+            if (incoming != null && !incoming.getType().isAir() && !isArtifact(incoming)) {
+                e.setCancelled(true);
+                p.sendActionBar(Util.c("<red>Only Artifacts can be stored here."));
+                return;
+            }
+            plugin.claims.markDirty();
+            return;
+        }
         if (holder instanceof RecipeHolder rh) {
             e.setCancelled(true);
             if (e.getClickedInventory() != top) return;
             if (!(e.getWhoClicked() instanceof Player p)) return;
             if (rh.item == null) {
                 int slot = e.getSlot();
-                RaidItem[] all = RaidItem.values();
-                if (slot >= 9 && slot < 9 + all.length) openRecipe(p, all[slot - 9]);
+                List<RaidItem> all = plugin.items.craftable();
+                if (slot >= 9 && slot < 9 + all.size()) openRecipe(p, all.get(slot - 9));
             } else if (e.getSlot() == 26) {
                 openRecipes(p);
             }
         }
     }
 
+    private boolean isArtifact(ItemStack it) {
+        RaidItem t = plugin.items.identify(it);
+        return t != null && t.isArtifact();
+    }
+
     @EventHandler
     public void onDrag(InventoryDragEvent e) {
         InventoryHolder holder = e.getView().getTopInventory().getHolder(false);
-        if (holder instanceof ClaimHolder || holder instanceof RecipeHolder) e.setCancelled(true);
+        if (holder instanceof ClaimHolder || holder instanceof RecipeHolder) {
+            e.setCancelled(true);
+            return;
+        }
+        if (holder instanceof ArtifactHolder) {
+            int size = e.getView().getTopInventory().getSize();
+            boolean intoTop = e.getRawSlots().stream().anyMatch(r -> r < size);
+            if (intoTop && !isArtifact(e.getOldCursor())) e.setCancelled(true);
+            else if (intoTop) plugin.claims.markDirty();
+        }
     }
 }

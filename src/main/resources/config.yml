@@ -33,10 +33,26 @@ shield:
 
 raid:
   duration-seconds: 600
-  combat-tag-seconds: 180
   glow-seconds: 60
   alert-cooldown-seconds: 20
-  blocked-commands: [spawn, tpa, tpahere, tpaccept, home, homes, ec, enderchest, warp, back, rtp, raidclaim]
+  # Raid blasts also break weak blocks (HP <= blast damage) and soft blocks outside claims
+  damage-wilderness: true
+  # Escape commands blocked while combat tagged (lifestealraid.combatbypass skips this)
+  blocked-commands: [tp, teleport, tpa, tpahere, tpaccept, tpyes, tpask, home, homes, sethome, spawn, rtp, wild,
+    warp, warps, back, ec, enderchest, raidclaim, hub, lobby]
+
+combat:
+  # Raiders and online defenders when a raid starts or continues
+  raid-tag-seconds: 180
+  # Both players when one damages the other
+  pvp-tag-seconds: 30
+
+# Shown by the Claim Finder and claim info
+power:
+  per-member: 10
+  per-chunk: 5
+  legendary-artifact: 50
+  common-artifact: 10
 
 protection:
   # false = players inside a claim can still be fought by raiders (needed for raiding)
@@ -53,34 +69,61 @@ block-hp:
   # damaged-block data is cleared after the claim has not been raided this long
   repair-after-seconds: 1800
 
-claim-chest:
-  chest-damage-radius: 5
-
+# All raid explosives are physics-free: no entity, no knockback, they detonate exactly where placed.
+# A Claim Chest is damaged when it is within the blast radius. It breaks at 0% (100% total).
 creeper-charge:
-  fuse-ticks: 50
+  fuse-ticks: 50            # 2.5 seconds
   radius: 8
-  block-damage: 15
-  chest-damage-percent: 25
+  # Soft blocks (sand, gravel, cobble, dirt, wood, wool...) are always destroyed.
+  block-damage: 5           # damage to other blocks (normal = 10 HP)
+  chest-damage-percent: 25  # 4 charges destroy a Claim Chest
 
 raid-tnt:
   fuse-ticks: 80
-  radius: 3
+  radius: 5
   block-damage: 20
   chest-damage-percent: 10
 
 cannon:
-  health: 40
-  cooldown-seconds: 5
-  radius: 4
-  block-damage: 30
+  health: 1000
+  cooldown-seconds: 10
+  # Oversized invisible click/attack box around the cannon chest
+  hitbox-width: 2.75
+  hitbox-height: 2.75
+  # Melee damage = attack damage x attack charge x this (netherite sword ~24 per full hit)
+  melee-multiplier: 3.0
+  # Damage taken from enemy raid blasts that reach it
+  explosion-damage: 150
+  # Only the owner and the owner's claim members can shoot and rotate it
+  team-only: true
+  radius: 4.5
+  block-damage: 30          # obsidian (40 HP) breaks in 2 shots
   chest-damage-percent: 15
-  range-blocks: 64
-  speed: 1.5
+  entity-damage: 6.0
+  range-blocks: 80
+  speed: 2.0                # blocks per tick
 
 claim-finder:
-  range-blocks: 500
-  break-chance: 0.25
+  uses: 5
+  range-chunks: 15
+  highlight-seconds: 15
   cooldown-seconds: 3
+
+ravager-ram:
+  lifetime-seconds: 300
+  speed: 0.28
+  break-interval-ticks: 8
+  block-damage: 10          # normal blocks break in one pass, obsidian in four
+  damage-per-block: 2.0     # HP the ravager loses per block broken
+
+spawners:
+  # Chance to get the spawner item when mining one (failure: "Spawner broke! Better luck next time!")
+  break-chance: 0.5
+  # Chance per stacked spawner to drop when a raid blast destroys it
+  explosion-drop-chance: 1.0
+  max-stack: 64
+  spawn-count-per-stack: 4
+  max-spawn-count: 64
 
 lockpick:
   max-uses: 10
@@ -91,6 +134,8 @@ raid-sponge:
   # 2 = 5x5x5
   radius: 2
   duration-seconds: 120
+  # Put removed water back when the sponge expires
+  restore-water: true
 
 raid-claim:
   duration-hours: 24

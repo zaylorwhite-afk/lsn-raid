@@ -4,6 +4,7 @@ import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
+import org.bukkit.entity.EntityType;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.Recipe;
 import org.bukkit.inventory.ShapedRecipe;
@@ -18,6 +19,7 @@ public final class ItemManager {
     private final LifestealRaid plugin;
     public final NamespacedKey keyItem;
     public final NamespacedKey keyUses;
+    public final NamespacedKey keySpawner;
     private final Map<RaidItem, ItemStack[]> grids = new EnumMap<>(RaidItem.class);
     private final List<NamespacedKey> recipeKeys = new ArrayList<>();
 
@@ -25,25 +27,44 @@ public final class ItemManager {
         this.plugin = plugin;
         this.keyItem = new NamespacedKey(plugin, "raid_item");
         this.keyUses = new NamespacedKey(plugin, "uses");
+        this.keySpawner = new NamespacedKey(plugin, "spawner_type");
     }
 
-    public int lockpickMaxUses() {
+    /** Items that track uses in their lore. */
+    public boolean hasUses(RaidItem t) {
+        return t == RaidItem.LOCKPICK || t == RaidItem.CLAIM_FINDER;
+    }
+
+    public int maxUses(RaidItem t) {
+        if (t == RaidItem.CLAIM_FINDER) return plugin.getConfig().getInt("claim-finder.uses", 5);
         return plugin.getConfig().getInt("lockpick.max-uses", 10);
+    }
+
+    private String usesLine(RaidItem t, int uses) {
+        if (t == RaidItem.CLAIM_FINDER) return "<yellow>Uses: " + uses;
+        return "<yellow>Uses: " + uses + "/" + maxUses(t);
+    }
+
+    private List<Component> lore(RaidItem t, int uses) {
+        List<Component> lore = new ArrayList<>();
+        for (String l : t.lore) lore.add(Util.c(l));
+        if (hasUses(t)) lore.add(Util.c(usesLine(t, uses)));
+        return lore;
     }
 
     public ItemStack create(RaidItem t, int amount) {
         ItemStack it = new ItemStack(t.material, Math.max(1, amount));
         ItemMeta m = it.getItemMeta();
         m.displayName(Util.c(t.display));
-        List<Component> lore = new ArrayList<>();
-        for (String l : t.lore) lore.add(Util.c(l));
-        if (t == RaidItem.LOCKPICK) {
-            int max = lockpickMaxUses();
-            lore.add(Util.c("<yellow>Uses: " + max + "/" + max));
+        if (hasUses(t)) {
+            int max = maxUses(t);
             m.getPersistentDataContainer().set(keyUses, PersistentDataType.INTEGER, max);
             m.setMaxStackSize(1);
+            m.lore(lore(t, max));
+        } else {
+            m.lore(lore(t, 0));
         }
-        m.lore(lore);
+        if (t.isArtifact()) m.setMaxStackSize(1);
         m.setEnchantmentGlintOverride(true);
         m.getPersistentDataContainer().set(keyItem, PersistentDataType.STRING, t.id);
         it.setItemMeta(m);
@@ -57,25 +78,54 @@ public final class ItemManager {
     }
 
     public int usesLeft(ItemStack it) {
+        RaidItem t = identify(it);
         Integer u = it.getItemMeta().getPersistentDataContainer().get(keyUses, PersistentDataType.INTEGER);
-        return u == null ? lockpickMaxUses() : u;
+        return u == null ? maxUses(t == null ? RaidItem.LOCKPICK : t) : u;
     }
 
     public ItemStack withUses(ItemStack it, int uses) {
+        RaidItem t = identify(it);
         ItemStack c = it.clone();
         ItemMeta m = c.getItemMeta();
         m.getPersistentDataContainer().set(keyUses, PersistentDataType.INTEGER, uses);
-        List<Component> lore = new ArrayList<>();
-        for (String l : RaidItem.LOCKPICK.lore) lore.add(Util.c(l));
-        lore.add(Util.c("<yellow>Uses: " + uses + "/" + lockpickMaxUses()));
-        m.lore(lore);
+        m.lore(lore(t == null ? RaidItem.LOCKPICK : t, uses));
         c.setItemMeta(m);
         return c;
     }
 
-    /** 9 ingredient slots (row-major) of the recipe for display in /raidrecipes. */
+    // ---------------------------------------------------------------- spawner items
+
+    public ItemStack spawner(EntityType type, int amount) {
+        ItemStack it = new ItemStack(Material.SPAWNER, Math.max(1, Math.min(64, amount)));
+        ItemMeta m = it.getItemMeta();
+        m.displayName(Util.c("<yellow>" + Util.pretty(type) + " Spawner"));
+        m.lore(List.of(Util.c("<gray>Right-click a placed " + Util.pretty(type) + " Spawner"),
+                Util.c("<gray>with this to stack it.")));
+        m.getPersistentDataContainer().set(keySpawner, PersistentDataType.STRING, type.name());
+        it.setItemMeta(m);
+        return it;
+    }
+
+    public EntityType spawnerType(ItemStack it) {
+        if (it == null || it.getType() != Material.SPAWNER || !it.hasItemMeta()) return null;
+        String s = it.getItemMeta().getPersistentDataContainer().get(keySpawner, PersistentDataType.STRING);
+        if (s == null) return null;
+        try {
+            return EntityType.valueOf(s);
+        } catch (IllegalArgumentException ex) {
+            return null;
+        }
+    }
+
+    /** 9 ingredient slots (row-major) of the recipe for display in /raidrecipes, or null when not craftable. */
     public ItemStack[] grid(RaidItem t) {
         return grids.get(t);
+    }
+
+    public List<RaidItem> craftable() {
+        List<RaidItem> l = new ArrayList<>();
+        for (RaidItem r : RaidItem.values()) if (grids.containsKey(r)) l.add(r);
+        return l;
     }
 
     // ---------------------------------------------------------------- recipes
@@ -94,6 +144,8 @@ public final class ItemManager {
         shapeless(RaidItem.LOCKPICK, Material.TRIPWIRE_HOOK, Material.IRON_NUGGET, Material.IRON_NUGGET, Material.IRON_NUGGET);
         shapeless(RaidItem.RAID_SPONGE, Material.SPONGE, Material.PRISMARINE_SHARD, Material.PRISMARINE_SHARD);
         shapeless(RaidItem.RAID_CLAIM, Material.BEACON, Material.ENDER_PEARL, Material.ENDER_PEARL, Material.COMPASS);
+        shaped(RaidItem.RAVAGER_RAM, new String[]{"ISI", "IBI", "III"},
+                'I', Material.IRON_BLOCK, 'S', Material.SADDLE, 'B', Material.BLAZE_ROD);
     }
 
     public void unregisterRecipes() {

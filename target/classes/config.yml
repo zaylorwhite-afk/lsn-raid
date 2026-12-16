@@ -1,0 +1,143 @@
+# LifestealRaid configuration
+disabled-worlds: []
+
+claim:
+  initial-shield-charge-seconds: 3600
+  max-members: 8
+  # Block /claim unclaim while the claim is being raided or you are combat tagged
+  block-unclaim-during-raid: true
+
+claimchest:
+  cooldown-seconds: 300
+  # Needs Vault + an economy plugin. 0 = free.
+  vault-cost: 0.0
+
+expansion:
+  # ITEM or VAULT
+  currency: ITEM
+  max-chunks: 9
+  item: DIAMOND
+  item-base-cost: 8
+  item-increment: 4
+  vault-base-cost: 5000.0
+  vault-increment: 2500.0
+
+shield:
+  max-charge-seconds: 86400
+  warmup-seconds: 900
+  auto-delay-seconds: 900
+  # charge gained per real second while a member is online and the shield is inactive.
+  # Divided by team size, so smaller teams charge faster.
+  charge-rate-per-second: 4.0
+  block-activation-during-raid: true
+
+raid:
+  duration-seconds: 600
+  glow-seconds: 60
+  alert-cooldown-seconds: 20
+  # Raid blasts also break weak blocks (HP <= blast damage) and soft blocks outside claims
+  damage-wilderness: true
+  # Escape commands blocked while combat tagged (lifestealraid.combatbypass skips this)
+  blocked-commands: [tp, teleport, tpa, tpahere, tpaccept, tpyes, tpask, home, homes, sethome, spawn, rtp, wild,
+    warp, warps, back, ec, enderchest, raidclaim, hub, lobby]
+
+combat:
+  # Raiders and online defenders when a raid starts or continues
+  raid-tag-seconds: 180
+  # Both players when one damages the other
+  pvp-tag-seconds: 30
+
+# Shown by the Claim Finder and claim info
+power:
+  per-member: 10
+  per-chunk: 5
+  legendary-artifact: 50
+  common-artifact: 10
+
+protection:
+  # false = players inside a claim can still be fought by raiders (needed for raiding)
+  protect-players: false
+
+# Custom block HP used by raid explosions. Only damaged blocks are stored.
+block-hp:
+  default: 10
+  materials:
+    END_STONE: 20
+    OBSIDIAN: 40
+    CRYING_OBSIDIAN: 40
+    REINFORCED_DEEPSLATE: 80
+  # damaged-block data is cleared after the claim has not been raided this long
+  repair-after-seconds: 1800
+
+# All raid explosives are physics-free: no entity, no knockback, they detonate exactly where placed.
+# A Claim Chest is damaged when it is within the blast radius. It breaks at 0% (100% total).
+creeper-charge:
+  fuse-ticks: 50            # 2.5 seconds
+  radius: 8
+  # Soft blocks (sand, gravel, cobble, dirt, wood, wool...) are always destroyed.
+  block-damage: 5           # damage to other blocks (normal = 10 HP)
+  chest-damage-percent: 25  # 4 charges destroy a Claim Chest
+
+raid-tnt:
+  fuse-ticks: 80
+  radius: 5
+  block-damage: 20
+  chest-damage-percent: 10
+
+cannon:
+  health: 1000
+  cooldown-seconds: 10
+  # Oversized invisible click/attack box around the cannon chest
+  hitbox-width: 2.75
+  hitbox-height: 2.75
+  # Melee damage = attack damage x attack charge x this (netherite sword ~24 per full hit)
+  melee-multiplier: 3.0
+  # Damage taken from enemy raid blasts that reach it
+  explosion-damage: 150
+  # Only the owner and the owner's claim members can shoot and rotate it
+  team-only: true
+  radius: 4.5
+  block-damage: 30          # obsidian (40 HP) breaks in 2 shots
+  chest-damage-percent: 15
+  entity-damage: 6.0
+  range-blocks: 80
+  speed: 2.0                # blocks per tick
+
+claim-finder:
+  uses: 5
+  range-chunks: 15
+  highlight-seconds: 15
+  cooldown-seconds: 3
+
+ravager-ram:
+  lifetime-seconds: 300
+  speed: 0.28
+  break-interval-ticks: 8
+  block-damage: 10          # normal blocks break in one pass, obsidian in four
+  damage-per-block: 2.0     # HP the ravager loses per block broken
+
+spawners:
+  # Chance to get the spawner item when mining one (failure: "Spawner broke! Better luck next time!")
+  break-chance: 0.5
+  # Chance per stacked spawner to drop when a raid blast destroys it
+  explosion-drop-chance: 1.0
+  max-stack: 64
+  spawn-count-per-stack: 4
+  max-spawn-count: 64
+
+lockpick:
+  max-uses: 10
+  door-chance: 0.25
+  chest-chance: 0.20
+
+raid-sponge:
+  # 2 = 5x5x5
+  radius: 2
+  duration-seconds: 120
+  # Put removed water back when the sponge expires
+  restore-water: true
+
+raid-claim:
+  duration-hours: 24
+  # must be placed within this many chunks of an enemy claim
+  max-distance-chunks: 4

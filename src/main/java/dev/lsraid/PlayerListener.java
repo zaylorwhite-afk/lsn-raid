@@ -34,7 +34,7 @@ public final class PlayerListener implements Listener {
         UUID id = p.getUniqueId();
         if (plugin.raids.isTagged(id) && !Bukkit.isStopping() && e.getReason() != PlayerQuitEvent.QuitReason.KICKED) {
             plugin.raids.untag(id);
-            Bukkit.broadcast(Util.c("<red>" + p.getName() + " combat logged and was killed!"));
+            Bukkit.broadcast(Util.c("<red>" + p.getName() + " logged out during combat and dropped their items!"));
             p.setHealth(0.0);
         }
         plugin.raids.untag(id);
@@ -49,7 +49,7 @@ public final class PlayerListener implements Listener {
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onCommand(PlayerCommandPreprocessEvent e) {
         Player p = e.getPlayer();
-        if (!plugin.raids.isTagged(p.getUniqueId())) return;
+        if (!plugin.raids.isTagged(p.getUniqueId()) || p.hasPermission("lifestealraid.combatbypass")) return;
         String msg = e.getMessage();
         if (msg.length() < 2) return;
         String label = msg.substring(1).trim().toLowerCase(Locale.ROOT).split("\\s+")[0];

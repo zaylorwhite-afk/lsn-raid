@@ -5,6 +5,7 @@ import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.inventory.ItemStack;
 
 import java.io.File;
 import java.io.IOException;
@@ -86,6 +87,28 @@ public final class ClaimManager {
         return null;
     }
 
+    /** True when the claim has this artifact in its Claim Chest. */
+    public boolean hasArtifact(Claim c, RaidItem type) {
+        if (c == null || c.artifacts == null) return false;
+        for (ItemStack is : c.artifacts.getContents()) {
+            if (plugin.items.identify(is) == type) return true;
+        }
+        return false;
+    }
+
+    public int power(Claim c) {
+        var cfg = plugin.getConfig();
+        int p = c.members.size() * cfg.getInt("power.per-member", 10) + c.chunks.size() * cfg.getInt("power.per-chunk", 5);
+        if (c.artifacts != null) {
+            for (ItemStack is : c.artifacts.getContents()) {
+                RaidItem t = plugin.items.identify(is);
+                if (t == RaidItem.HERMES_ARTIFACT) p += cfg.getInt("power.legendary-artifact", 50);
+                else if (t == RaidItem.FERTILIZER_ARTIFACT) p += cfg.getInt("power.common-artifact", 10);
+            }
+        }
+        return p;
+    }
+
     // ---------------------------------------------------------------- mutate
 
     public void markDirty() {
@@ -111,6 +134,7 @@ public final class ClaimManager {
         c.chestY = chest.getY();
         c.chestZ = chest.getZ();
         c.charge = plugin.getConfig().getDouble("claim.initial-shield-charge-seconds", 3600);
+        c.artifacts = Gui.newArtifactInventory(c.id);
         claims.put(c.id, c);
         index(c, chest.getX() >> 4, chest.getZ() >> 4);
         byChest.put(Util.blockId(chest), c);
@@ -184,6 +208,15 @@ public final class ClaimManager {
                 String par = s.getString("parent");
                 if (par != null) c.parent = UUID.fromString(par);
                 c.expires = s.getLong("expires", 0);
+                if (!c.fob) {
+                    c.artifacts = Gui.newArtifactInventory(c.id);
+                    List<?> arts = s.getList("artifacts");
+                    if (arts != null) {
+                        for (int i = 0; i < arts.size() && i < c.artifacts.getSize(); i++) {
+                            if (arts.get(i) instanceof ItemStack is) c.artifacts.setItem(i, is);
+                        }
+                    }
+                }
                 for (String d : s.getStringList("damage")) {
                     String[] a = d.split(":");
                     String[] p = a[0].split(",");
@@ -231,6 +264,11 @@ public final class ClaimManager {
             y.set(p + "fob", c.fob);
             if (c.parent != null) y.set(p + "parent", c.parent.toString());
             y.set(p + "expires", c.expires);
+            if (c.artifacts != null) {
+                List<ItemStack> arts = new ArrayList<>();
+                for (ItemStack is : c.artifacts.getContents()) arts.add(is);
+                y.set(p + "artifacts", arts);
+            }
             List<String> dm = new ArrayList<>();
             for (Map.Entry<Long, Integer> e : c.damage.entrySet()) {
                 long k = e.getKey();

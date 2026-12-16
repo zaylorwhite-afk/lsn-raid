@@ -31,6 +31,9 @@ permissions:
   lifestealraid.bypass:
     description: Bypass claim protection
     default: op
+  lifestealraid.combatbypass:
+    description: Use blocked commands while combat tagged
+    default: false
   lifestealraid.claimchest:
     description: Use /claimchest
     default: true

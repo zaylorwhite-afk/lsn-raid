@@ -44,6 +44,11 @@ public final class ShieldManager {
         return "<red>INACTIVE";
     }
 
+    /** "Enabled" / "Disabled", as shown by the Claim Finder and claim info. */
+    public String enabledText(Claim c) {
+        return isShielded(c) ? "<green>Enabled" : "<red>Disabled";
+    }
+
     /** Called when the server starts: automatic shields restart their countdown. */
     public void initAfterLoad() {
         long delay = plugin.getConfig().getLong("shield.auto-delay-seconds", 900) * 1000;

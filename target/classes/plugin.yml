@@ -1,0 +1,39 @@
+name: LifestealRaid
+version: '1.0.0'
+main: dev.lsraid.LifestealRaid
+api-version: '26.1'
+description: Lightweight claiming, shields and raiding inspired by Lifesteal.net
+authors: [LifestealRaid]
+softdepend: [Vault]
+
+commands:
+  claimchest:
+    description: Receive a Claim Chest item
+    usage: /claimchest
+  claim:
+    description: Manage your claim
+    usage: /claim [info|invite|accept|kick|leave|unclaim]
+  raidgive:
+    description: Give a raid item (admin)
+    usage: /raidgive [player] [item] [amount]
+    permission: lifestealraid.admin
+  raidrecipes:
+    description: View raid item crafting recipes
+    usage: /raidrecipes
+  raidclaim:
+    description: Teleport to your team's Raid Claim base
+    usage: /raidclaim
+
+permissions:
+  lifestealraid.admin:
+    description: Admin commands
+    default: op
+  lifestealraid.bypass:
+    description: Bypass claim protection
+    default: op
+  lifestealraid.combatbypass:
+    description: Use blocked commands while combat tagged
+    default: false
+  lifestealraid.claimchest:
+    description: Use /claimchest
+    default: true

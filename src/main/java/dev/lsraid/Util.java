@@ -7,6 +7,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.block.Block;
 import org.bukkit.command.CommandSender;
+import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
@@ -60,6 +61,17 @@ public final class Util {
     public static int unpackX(long k) { return (int) (k >> 38); }
     public static int unpackZ(long k) { return (int) ((k << 26) >> 38); }
     public static int unpackY(long k) { return (int) (k & 0xFFF) - 64; }
+
+    /** "IRON_GOLEM" -> "Iron Golem". */
+    public static String pretty(EntityType t) {
+        StringBuilder sb = new StringBuilder();
+        for (String w : t.name().toLowerCase().split("_")) {
+            if (w.isEmpty()) continue;
+            if (sb.length() > 0) sb.append(' ');
+            sb.append(Character.toUpperCase(w.charAt(0))).append(w.substring(1));
+        }
+        return sb.toString();
+    }
 
     public static String compass(double dx, double dz) {
         String[] n = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};

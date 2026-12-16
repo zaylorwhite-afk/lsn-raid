@@ -6,23 +6,32 @@ import java.util.List;
 
 public enum RaidItem {
     CLAIM_CHEST("claim_chest", Material.CHEST, "<gold><bold>Claim Chest",
-            "<gray>Place to claim this 16x16 chunk.", "<gray>Right-click it to manage your team and shield."),
+            "<gray>Place to claim this 16x16 chunk.", "<gray>Right-click it to manage your claim."),
     CREEPER_CHARGE("creeper_charge", Material.CREEPER_SPAWN_EGG, "<green><bold>Creeper Charge",
-            "<gray>Right-click a block to arm it.", "<gray>Detonates after 2.5s. Shreds soft blocks."),
-    CANNON("cannon", Material.DISPENSER, "<red><bold>Cannon",
-            "<gray>Place outside an enemy claim.", "<gray>Right-click it with a Cannon Round to fire."),
-    CANNON_ROUND("cannon_round", Material.FIREWORK_STAR, "<gold><bold>Cannon Round",
-            "<gray>Ammunition for a placed Cannon."),
+            "<gray>Right-click a block to arm it.", "<gray>Detonates in place after 2.5s.",
+            "<gray>Clears sand and soft defenses.", "<gray>4 charges destroy a Claim Chest."),
+    CANNON("cannon", Material.CHEST, "<red><bold>Cannon",
+            "<gray>A powerful raid cannon that shoots fireballs in the direction it faces."),
+    CANNON_ROUND("cannon_round", Material.FIRE_CHARGE, "<gold><bold>Cannon Round",
+            "<gray>Ammo for a Cannon.", "<gray>Right-click a Cannon while holding this to shoot."),
     RAID_TNT("raid_tnt", Material.TNT, "<dark_red><bold>Raid TNT",
-            "<gray>Damages blocks inside claims.", "<gray>Can drop mob spawners."),
+            "<gray>Breaches protected terrain inside claims.", "<gray>Detonates in place. Cannot be used in your own claim."),
     CLAIM_FINDER("claim_finder", Material.ENDER_EYE, "<aqua><bold>Claim Finder",
-            "<gray>Right-click to find the nearest enemy claim.", "<gray>Inside a claim it points to the Claim Chest."),
+            "<gray>Tracks the nearest base, if within 15 chunks from you.",
+            "<gray>If thrown inside a claim, it will locate the claim chest."),
     LOCKPICK("lockpick", Material.TRIPWIRE_HOOK, "<yellow><bold>Lockpick",
             "<gray>Right-click a wooden door, trapdoor or chest", "<gray>inside an enemy claim."),
     RAID_SPONGE("raid_sponge", Material.WET_SPONGE, "<blue><bold>Raid Sponge",
-            "<gray>Place in or at the edge of a claim.", "<gray>Removes water and blocks flow for 2 minutes."),
+            "<gray>Clears water in a 5x5 area for 2 minutes."),
     RAID_CLAIM("raid_claim", Material.BEACON, "<light_purple><bold>Raid Claim",
-            "<gray>Place near an enemy claim for a 24h base.", "<gray>Teammates use /raidclaim to teleport.");
+            "<gray>Place near an enemy claim for a 24h base.", "<gray>Teammates use /raidclaim to teleport."),
+    RAVAGER_RAM("ravager_ram", Material.RAVAGER_SPAWN_EGG, "<dark_red><bold>Ravager Ram",
+            "<gray>A rideable ravager that breaks blocks in its path. Deals 2 HP damage per block."),
+    HERMES_ARTIFACT("hermes_artifact", Material.FEATHER, "<gold><bold>Hermes Artifact",
+            "<gold>Legendary", "<gray>Grants flight inside your claim.",
+            "<gray>Disabled while in combat or during a raid.", "<gray>Put it in your Claim Chest's Artifacts."),
+    FERTILIZER_ARTIFACT("fertilizer_artifact", Material.BONE_MEAL, "<green><bold>Fertilizer Artifact",
+            "<white>Common", "<gray>Crops in your claim grow 2x faster.", "<gray>Put it in your Claim Chest's Artifacts.");
 
     public final String id;
     public final Material material;
@@ -34,6 +43,10 @@ public enum RaidItem {
         this.material = material;
         this.display = display;
         this.lore = List.of(lore);
+    }
+
+    public boolean isArtifact() {
+        return this == HERMES_ARTIFACT || this == FERTILIZER_ARTIFACT;
     }
 
     public static RaidItem byName(String s) {

@@ -3,6 +3,7 @@ package dev.lsraid;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.World;
+import org.bukkit.inventory.Inventory;
 
 import java.util.HashMap;
 import java.util.HashSet;
@@ -35,6 +36,9 @@ public final class Claim {
     public boolean fob;
     public UUID parent;
     public long expires;
+
+    /** Artifacts menu inside the Claim Chest (9 slots, shared by all viewers). */
+    public Inventory artifacts;
 
     /** Remaining HP of damaged blocks only. */
     public final Map<Long, Integer> damage = new HashMap<>();

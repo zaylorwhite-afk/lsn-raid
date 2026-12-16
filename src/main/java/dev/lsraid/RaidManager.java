@@ -5,28 +5,40 @@ import org.bukkit.block.Block;
 import org.bukkit.block.BlockState;
 import org.bukkit.block.Chest;
 import org.bukkit.block.Container;
-import org.bukkit.block.CreatureSpawner;
 import org.bukkit.block.data.BlockData;
+import org.bukkit.block.data.Levelled;
 import org.bukkit.block.data.Waterlogged;
-import org.bukkit.entity.ArmorStand;
-import org.bukkit.entity.Entity;
+import org.bukkit.entity.ItemDisplay;
+import org.bukkit.entity.Display;
 import org.bukkit.entity.Player;
-import org.bukkit.entity.TNTPrimed;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.meta.BlockStateMeta;
-import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.scheduler.BukkitRunnable;
-import org.bukkit.util.RayTraceResult;
-import org.bukkit.util.Vector;
+import org.bukkit.util.Transformation;
+import org.joml.AxisAngle4f;
+import org.joml.Vector3f;
 
 import java.util.*;
 
-/** Raid state, combat tags, custom block HP, explosions, cannons and sponge zones. */
+/** Raid state, combat tags, custom block HP, physics-free charges, explosions and sponge zones. */
 public final class RaidManager {
-    private record SpongeZone(String world, int x, int y, int z, long expires) {}
+    private static final class SpongeZone {
+        final String world;
+        final int x, y, z;
+        final long expires;
+        final List<long[]> removedSources = new ArrayList<>();
+        final List<long[]> unwaterlogged = new ArrayList<>();
+
+        SpongeZone(String world, int x, int y, int z, long expires) {
+            this.world = world;
+            this.x = x;
+            this.y = y;
+            this.z = z;
+            this.expires = expires;
+        }
+    }
 
     private static final Set<Material> UNBREAKABLE = EnumSet.of(
             Material.BEDROCK, Material.BARRIER, Material.STRUCTURE_VOID, Material.LIGHT,
@@ -38,6 +50,7 @@ public final class RaidManager {
     private final Map<UUID, Long> tags = new HashMap<>();
     private final List<SpongeZone> zones = new ArrayList<>();
     private final Map<Material, Integer> hpOverrides = new EnumMap<>(Material.class);
+    private final Set<UUID> charges = new HashSet<>();
     private int defaultHp = 10;
 
     public RaidManager(LifestealRaid plugin) {
@@ -59,11 +72,26 @@ public final class RaidManager {
 
     // ---------------------------------------------------------------- combat tag
 
-    public void tag(Player p) {
-        long secs = plugin.getConfig().getLong("raid.combat-tag-seconds", 180);
+    /** Tags the player for at least the given number of seconds. */
+    public void tag(Player p, long secs) {
         long now = System.currentTimeMillis();
-        Long old = tags.put(p.getUniqueId(), now + secs * 1000);
-        if (old == null || old < now) Util.msg(p, "<red>You are in combat for " + secs + "s. Teleport commands are blocked.");
+        long until = now + secs * 1000;
+        Long old = tags.get(p.getUniqueId());
+        if (old != null && old >= until) return;
+        tags.put(p.getUniqueId(), until);
+        if (old == null || old < now) {
+            p.sendMessage(Util.c("<red>You are now in combat! Do not log out."));
+            p.sendActionBar(Util.c("<red>Combat " + secs + "s"));
+        }
+        plugin.artifacts.revokeFlight(p, "<red>Hermes flight disabled: you are in combat.");
+    }
+
+    public void tagRaid(Player p) {
+        tag(p, plugin.getConfig().getLong("combat.raid-tag-seconds", 180));
+    }
+
+    public void tagPvp(Player p) {
+        tag(p, plugin.getConfig().getLong("combat.pvp-tag-seconds", 30));
     }
 
     public boolean isTagged(UUID u) {
@@ -73,7 +101,7 @@ public final class RaidManager {
 
     public long tagRemaining(UUID u) {
         Long l = tags.get(u);
-        return l == null ? 0 : Math.max(0, (l - System.currentTimeMillis()) / 1000);
+        return l == null ? 0 : Math.max(0, (l - System.currentTimeMillis() + 999) / 1000);
     }
 
     public void untag(UUID u) {
@@ -88,7 +116,7 @@ public final class RaidManager {
 
     public void shieldMsg(Player p, Claim c) {
         if (p == null) return;
-        Util.msg(p, "<red>That claim is shielded! <gray>Shield time left: <yellow>"
+        Util.msg(p, "<red>That claim's shield is <green>Enabled<red>! <gray>Shield time left: <yellow>"
                 + Util.fmt(plugin.shields.remainingSeconds(c)));
         p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 1f, 0.6f);
     }
@@ -100,13 +128,16 @@ public final class RaidManager {
         plugin.claims.markDirty();
 
         if (raider != null) {
-            tag(raider);
+            tagRaid(raider);
             int glow = plugin.getConfig().getInt("raid.glow-seconds", 60) * 20;
-            raider.addPotionEffect(new PotionEffect(PotionEffectType.GLOWING, glow, 0, false, false));
+            if (glow > 0) raider.addPotionEffect(new PotionEffect(PotionEffectType.GLOWING, glow, 0, false, false));
         }
         for (UUID u : plugin.claims.membersOf(c)) {
             Player m = Bukkit.getPlayer(u);
-            if (m != null) tag(m);
+            if (m != null) {
+                tagRaid(m);
+                plugin.artifacts.revokeFlight(m, "<red>Hermes flight disabled: your claim is under raid.");
+            }
         }
         long cd = plugin.getConfig().getLong("raid.alert-cooldown-seconds", 20) * 1000;
         if (!wasRaided || now - c.lastAlert >= cd) {
@@ -121,8 +152,10 @@ public final class RaidManager {
             Player m = Bukkit.getPlayer(u);
             if (m == null) continue;
             m.playSound(m.getLocation(), Sound.ENTITY_WITHER_SPAWN, 0.6f, 1f);
-            m.sendActionBar(Util.c("<red><bold>YOUR CLAIM IS BEING RAIDED!"));
-            Util.msg(m, "<red>Raid alert! <gray>" + who + " is raiding near <yellow>"
+            m.showTitle(net.kyori.adventure.title.Title.title(Util.c("<red><bold>RAID!"),
+                    Util.c("<red>Your claim is under raid!")));
+            m.sendMessage(Util.c("<red><bold>Your claim is under raid!"));
+            Util.msg(m, "<gray>" + who + " is raiding near <yellow>"
                     + where.getBlockX() + ", " + where.getBlockY() + ", " + where.getBlockZ()
                     + " <gray>(" + where.getWorld().getName() + ")");
         }
@@ -148,26 +181,21 @@ public final class RaidManager {
 
     /**
      * Called when a player uses a raid item at a location. Returns false (with a message) when every
-     * enemy claim in range is shielded. Otherwise starts the raid state on unshielded enemy claims.
+     * enemy claim in range is shielded. Does not start a raid by itself.
      */
     public boolean useCheck(Player p, Location loc, double range) {
-        List<Claim> near = new ArrayList<>();
-        for (Claim c : claimsInRange(loc, range)) {
-            if (!c.fob && !plugin.claims.isMember(c, p.getUniqueId())) near.add(c);
-        }
-        if (near.isEmpty()) return true;
-        Claim shielded = null;
         boolean anyOpen = false;
-        for (Claim c : near) {
+        Claim shielded = null;
+        boolean any = false;
+        for (Claim c : claimsInRange(loc, range)) {
+            if (c.fob || plugin.claims.isMember(c, p.getUniqueId())) continue;
+            any = true;
             if (plugin.shields.isShielded(c)) shielded = c;
             else anyOpen = true;
         }
-        if (!anyOpen) {
+        if (any && !anyOpen) {
             shieldMsg(p, shielded);
             return false;
-        }
-        for (Claim c : near) {
-            if (!plugin.shields.isShielded(c)) triggerRaid(c, p, loc);
         }
         return true;
     }
@@ -179,50 +207,60 @@ public final class RaidManager {
     }
 
     public boolean isSoft(Material m) {
-        return m == Material.SAND || m == Material.RED_SAND || m == Material.GRAVEL
-                || m == Material.COBBLESTONE || m == Material.MOSSY_COBBLESTONE
-                || m == Material.DIRT || m == Material.COARSE_DIRT
+        return m == Material.SAND || m == Material.RED_SAND || m == Material.GRAVEL || m == Material.SUSPICIOUS_SAND
+                || m == Material.SUSPICIOUS_GRAVEL || m == Material.COBBLESTONE || m == Material.MOSSY_COBBLESTONE
+                || m == Material.DIRT || m == Material.COARSE_DIRT || m == Material.SOUL_SAND || m == Material.SOUL_SOIL
+                || Tag.CONCRETE_POWDER.isTagged(m) || Tag.WOOL.isTagged(m)
                 || Tag.PLANKS.isTagged(m) || Tag.LOGS.isTagged(m) || Tag.WOODEN_DOORS.isTagged(m)
                 || Tag.WOODEN_TRAPDOORS.isTagged(m) || Tag.WOODEN_FENCES.isTagged(m);
     }
 
-    private void damageBlock(Claim c, Block b, int dmg, boolean soft) {
+    /** True for blocks raid tools must never break (bedrock, Claim Chests, cannons...). */
+    public boolean isProtectedBlock(Block b) {
         Material t = b.getType();
-        if (t.isAir() || b.isLiquid() || UNBREAKABLE.contains(t)) return;
-        if (plugin.claims.chestAt(b) != null) return;
+        if (t.isAir() || b.isLiquid() || UNBREAKABLE.contains(t)) return true;
+        return plugin.claims.chestAt(b) != null || plugin.cannons.at(b) != null;
+    }
+
+    /**
+     * Applies raid damage to one block. Inside a claim, damage is tracked so blocks wear down over
+     * several hits; outside claims only blocks whose HP is at most dmg break. Returns true if it broke.
+     */
+    public boolean damageBlock(Claim c, Block b, int dmg, boolean soft) {
+        if (isProtectedBlock(b)) return false;
+        Material t = b.getType();
         long key = Util.pack(b.getX(), b.getY(), b.getZ());
         if (soft && isSoft(t)) {
-            c.damage.remove(key);
-            destroyBlock(b, false);
-            return;
+            if (c != null) c.damage.remove(key);
+            destroyBlock(b);
+            return true;
+        }
+        if (c == null) {
+            if (maxHp(t) <= dmg) {
+                destroyBlock(b);
+                return true;
+            }
+            return false;
         }
         int hp = c.damage.getOrDefault(key, maxHp(t)) - dmg;
         if (hp <= 0) {
             c.damage.remove(key);
-            destroyBlock(b, true);
-        } else {
-            c.damage.put(key, hp);
+            destroyBlock(b);
+            return true;
         }
+        c.damage.put(key, hp);
+        return false;
     }
 
-    private void destroyBlock(Block b, boolean physics) {
+    private void destroyBlock(Block b) {
         World w = b.getWorld();
         Location drop = b.getLocation().add(0.5, 0.5, 0.5);
-        BlockState st = b.getState();
-        if (st instanceof CreatureSpawner) {
-            ItemStack spawner = new ItemStack(Material.SPAWNER);
-            try {
-                if (spawner.getItemMeta() instanceof BlockStateMeta bm) {
-                    bm.setBlockState(st);
-                    spawner.setItemMeta(bm);
-                }
-            } catch (Exception ignored) {
-                spawner = new ItemStack(Material.SPAWNER);
-            }
-            w.dropItemNaturally(drop, spawner);
+        if (b.getType() == Material.SPAWNER) {
+            plugin.spawners.exploded(b);
             b.setType(Material.AIR, false);
             return;
         }
+        BlockState st = b.getState();
         if (st instanceof Container ct) {
             Inventory inv = (ct instanceof Chest ch) ? ch.getBlockInventory() : ct.getInventory();
             for (ItemStack i : inv.getContents()) {
@@ -230,24 +268,69 @@ public final class RaidManager {
             }
             inv.clear();
         }
-        b.setType(Material.AIR, physics);
+        b.setType(Material.AIR, true);
+    }
+
+    // ---------------------------------------------------------------- physics-free charges
+
+    /**
+     * Arms a charge at a block position. Nothing physical is spawned: a glowing BlockDisplay marks the
+     * spot, and after the fuse the blast happens exactly at that block's center.
+     */
+    public void armCharge(Player p, Block at, Material look, int fuse, Runnable onDetonate) {
+        World w = at.getWorld();
+        Location center = at.getLocation().add(0.5, 0.5, 0.5);
+        float scale = look == Material.TNT ? 1.0f : 1.8f;
+        ItemDisplay d = w.spawn(center, ItemDisplay.class, e -> {
+            e.setPersistent(false);
+            e.setItemStack(new ItemStack(look));
+            e.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE);
+            e.setTransformation(new Transformation(new Vector3f(), new AxisAngle4f(),
+                    new Vector3f(scale, scale, scale), new AxisAngle4f()));
+            e.setGlowColorOverride(Color.RED);
+            e.setBrightness(new Display.Brightness(15, 15));
+        });
+        charges.add(d.getUniqueId());
+        w.playSound(center, look == Material.TNT ? Sound.ENTITY_TNT_PRIMED : Sound.ENTITY_CREEPER_PRIMED, 1f, 1f);
+        new BukkitRunnable() {
+            int left = fuse;
+
+            @Override
+            public void run() {
+                if (left-- <= 0) {
+                    cancel();
+                    charges.remove(d.getUniqueId());
+                    d.remove();
+                    onDetonate.run();
+                    return;
+                }
+                if (left % 5 == 0) d.setGlowing(!d.isGlowing());
+                if (left % 4 == 0) w.spawnParticle(Particle.SMOKE, center.clone().add(0, 0.5, 0), 2, 0.1, 0.1, 0.1, 0.01);
+            }
+        }.runTaskTimer(plugin, 1L, 1L);
+    }
+
+    public void removeCharges() {
+        for (UUID id : charges) {
+            var e = Bukkit.getEntity(id);
+            if (e != null) e.remove();
+        }
+        charges.clear();
     }
 
     // ---------------------------------------------------------------- explosions
 
     /**
-     * Custom explosion that only affects blocks of unshielded enemy claims.
+     * Physics-free raid blast: no entity knockback, no falling blocks. Only affects blocks of
+     * unshielded enemy claims (and wilderness blocks weak enough to break outright).
      * Returns false if it fizzled because of a shield.
      */
     public boolean detonate(Player src, UUID srcId, Location center, double radius, int dmg,
-                            boolean soft, double chestPct, float vfx) {
+                            boolean soft, double chestPct, boolean big) {
         World w = center.getWorld();
-        double chestRadius = plugin.getConfig().getDouble("claim-chest.chest-damage-radius", 5);
-        double range = Math.max(radius, chestRadius);
-
         List<Claim> targets = new ArrayList<>();
         Claim shielded = null;
-        for (Claim c : claimsInRange(center, range)) {
+        for (Claim c : claimsInRange(center, radius)) {
             if (c.fob) continue;
             if (srcId != null && plugin.claims.isMember(c, srcId)) continue;
             if (plugin.shields.isShielded(c)) {
@@ -256,19 +339,16 @@ public final class RaidManager {
             }
             targets.add(c);
         }
-
-        if (targets.isEmpty()) {
-            if (shielded != null) {
-                if (src != null) shieldMsg(src, shielded);
-                w.spawnParticle(Particle.SMOKE, center, 20, 0.5, 0.5, 0.5, 0.02);
-                return false;
-            }
-            if (vfx > 0) w.createExplosion(center, vfx, false, false);
-            return true;
+        if (targets.isEmpty() && shielded != null) {
+            if (src != null) shieldMsg(src, shielded);
+            w.spawnParticle(Particle.SMOKE, center, 30, 0.6, 0.6, 0.6, 0.02);
+            w.playSound(center, Sound.BLOCK_FIRE_EXTINGUISH, 1f, 1f);
+            return false;
         }
 
         for (Claim c : targets) triggerRaid(c, src, center);
 
+        boolean wilderness = plugin.getConfig().getBoolean("raid.damage-wilderness", true);
         int r = (int) Math.ceil(radius);
         int bx = center.getBlockX(), by = center.getBlockY(), bz = center.getBlockZ();
         double r2 = radius * radius;
@@ -280,19 +360,21 @@ public final class RaidManager {
                     if (y < w.getMinHeight() || y >= w.getMaxHeight()) continue;
                     if (!w.isChunkLoaded(x >> 4, z >> 4)) continue;
                     Claim c = plugin.claims.at(w, x >> 4, z >> 4);
-                    if (c == null || !targets.contains(c)) continue;
+                    if (c == null) {
+                        if (wilderness) damageBlock(null, w.getBlockAt(x, y, z), dmg, soft);
+                        continue;
+                    }
+                    if (!targets.contains(c)) continue;
                     damageBlock(c, w.getBlockAt(x, y, z), dmg, soft);
                 }
             }
         }
 
-        Location centerChest;
         for (Claim c : targets) {
-            if (plugin.claims.get(c.id) == null) continue;
+            if (plugin.claims.get(c.id) == null || chestPct <= 0) continue;
             Location cl = c.chestLocation();
-            if (cl == null || cl.getWorld() != w || chestPct <= 0) continue;
-            centerChest = cl.clone().add(0.5, 0.5, 0.5);
-            if (centerChest.distance(center) > chestRadius) continue;
+            if (cl == null || cl.getWorld() != w) continue;
+            if (cl.clone().add(0.5, 0.5, 0.5).distance(center) > radius) continue;
             c.chestHp -= chestPct;
             if (c.chestHp <= 0.0001) {
                 destroyClaim(c, src);
@@ -300,30 +382,13 @@ public final class RaidManager {
                 src.sendActionBar(Util.c("<red>Claim Chest damaged! <gray>" + (int) Math.ceil(c.chestHp) + "% left"));
             }
         }
+        plugin.cannons.explosionDamage(center, radius, srcId, src);
         plugin.claims.markDirty();
 
-        if (vfx > 0) w.createExplosion(center, vfx, false, false);
+        w.spawnParticle(big ? Particle.EXPLOSION_EMITTER : Particle.EXPLOSION, center, big ? 1 : 4, 0.5, 0.5, 0.5, 0);
+        w.spawnParticle(Particle.LARGE_SMOKE, center, 30, radius / 3, radius / 3, radius / 3, 0.05);
+        w.playSound(center, Sound.ENTITY_GENERIC_EXPLODE, 4f, big ? 0.7f : 1f);
         return true;
-    }
-
-    /** Called from the EntityExplodeEvent of a tagged primed TNT. */
-    public void detonateEntity(TNTPrimed t, String type) {
-        String o = t.getPersistentDataContainer().get(plugin.keyOwner, PersistentDataType.STRING);
-        UUID u = null;
-        try {
-            if (o != null) u = UUID.fromString(o);
-        } catch (IllegalArgumentException ignored) {
-        }
-        Player src = u == null ? null : Bukkit.getPlayer(u);
-        Location l = t.getLocation();
-        var cfg = plugin.getConfig();
-        if (type.equals("creeper_charge")) {
-            detonate(src, u, l, cfg.getDouble("creeper-charge.radius", 8), cfg.getInt("creeper-charge.block-damage", 15),
-                    true, cfg.getDouble("creeper-charge.chest-damage-percent", 25), 3f);
-        } else {
-            detonate(src, u, l, cfg.getDouble("raid-tnt.radius", 3), cfg.getInt("raid-tnt.block-damage", 20),
-                    false, cfg.getDouble("raid-tnt.chest-damage-percent", 10), 3f);
-        }
     }
 
     public void destroyClaim(Claim c, Player breaker) {
@@ -336,9 +401,17 @@ public final class RaidManager {
         }
         plugin.claims.remove(c);
         if (cl != null && cl.getWorld() != null) {
+            Location mid = cl.clone().add(0.5, 0.5, 0.5);
+            if (c.artifacts != null) {
+                for (ItemStack is : c.artifacts.getContents()) {
+                    if (is != null && !is.getType().isAir()) cl.getWorld().dropItemNaturally(mid, is);
+                }
+                c.artifacts.clear();
+                new ArrayList<>(c.artifacts.getViewers()).forEach(v -> v.closeInventory());
+            }
             Block cb = cl.getBlock();
             if (cb.getType() == Material.CHEST) cb.setType(Material.AIR, false);
-            cl.getWorld().spawnParticle(Particle.EXPLOSION, cl.clone().add(0.5, 0.5, 0.5), 3);
+            cl.getWorld().spawnParticle(Particle.EXPLOSION_EMITTER, mid, 1);
         }
         for (UUID u : members) {
             Player m = Bukkit.getPlayer(u);
@@ -354,63 +427,12 @@ public final class RaidManager {
         }
     }
 
-    // ---------------------------------------------------------------- cannon
-
-    public boolean isCannon(Entity e) {
-        return e instanceof ArmorStand
-                && e.getPersistentDataContainer().has(plugin.keyEnt, PersistentDataType.STRING);
-    }
-
-    public double cannonMaxHp() {
-        return plugin.getConfig().getDouble("cannon.health", 40);
-    }
-
-    public void updateCannonName(ArmorStand as, double hp) {
-        as.customName(Util.c("<red>Cannon <gray>(" + (int) Math.ceil(hp) + "/" + (int) cannonMaxHp() + ")"));
-    }
-
-    public void fireCannon(ArmorStand cannon, Player shooter) {
-        World w = cannon.getWorld();
-        Vector dir = new Location(w, 0, 0, 0, cannon.getLocation().getYaw(), 0f).getDirection().normalize();
-        Location start = cannon.getLocation().add(0, 1.3, 0).add(dir.clone().multiply(0.8));
-        double speed = plugin.getConfig().getDouble("cannon.speed", 1.5);
-        int maxTicks = (int) Math.ceil(plugin.getConfig().getDouble("cannon.range-blocks", 64) / speed);
-        UUID sid = shooter.getUniqueId();
-        w.playSound(start, Sound.ENTITY_GENERIC_EXPLODE, 1f, 1.4f);
-        w.spawnParticle(Particle.SMOKE, start, 15, 0.2, 0.2, 0.2, 0.02);
-
-        new BukkitRunnable() {
-            final Location pos = start.clone();
-            int ticks = 0;
-
-            @Override
-            public void run() {
-                if (ticks++ > maxTicks || !w.isChunkLoaded(pos.getBlockX() >> 4, pos.getBlockZ() >> 4)) {
-                    cancel();
-                    return;
-                }
-                RayTraceResult hit = w.rayTraceBlocks(pos, dir, speed, FluidCollisionMode.NEVER, true);
-                if (hit != null) {
-                    cancel();
-                    Location impact = hit.getHitPosition().toLocation(w);
-                    var cfg = plugin.getConfig();
-                    detonate(Bukkit.getPlayer(sid), sid, impact, cfg.getDouble("cannon.radius", 4),
-                            cfg.getInt("cannon.block-damage", 30), false,
-                            cfg.getDouble("cannon.chest-damage-percent", 15), 2.5f);
-                    return;
-                }
-                pos.add(dir.clone().multiply(speed));
-                w.spawnParticle(Particle.FLAME, pos, 2, 0.03, 0.03, 0.03, 0.0);
-                w.spawnParticle(Particle.SMOKE, pos, 1, 0.03, 0.03, 0.03, 0.0);
-            }
-        }.runTaskTimer(plugin, 1L, 1L);
-    }
-
     // ---------------------------------------------------------------- sponge
 
     public void addSpongeZone(Block b) {
         long ms = plugin.getConfig().getLong("raid-sponge.duration-seconds", 120) * 1000;
-        zones.add(new SpongeZone(b.getWorld().getName(), b.getX(), b.getY(), b.getZ(), System.currentTimeMillis() + ms));
+        SpongeZone zone = new SpongeZone(b.getWorld().getName(), b.getX(), b.getY(), b.getZ(), System.currentTimeMillis() + ms);
+        zones.add(zone);
         int r = plugin.getConfig().getInt("raid-sponge.radius", 2);
         World w = b.getWorld();
         for (int dx = -r; dx <= r; dx++) {
@@ -422,15 +444,38 @@ public final class RaidManager {
                     Material m = t.getType();
                     if (m == Material.WATER || m == Material.SEAGRASS || m == Material.TALL_SEAGRASS
                             || m == Material.KELP || m == Material.KELP_PLANT) {
+                        boolean source = m != Material.WATER
+                                || (t.getBlockData() instanceof Levelled lv && lv.getLevel() == 0);
+                        if (source) zone.removedSources.add(new long[]{x, y, z});
                         t.setType(Material.AIR, false);
                     } else {
                         BlockData d = t.getBlockData();
                         if (d instanceof Waterlogged wl && wl.isWaterlogged()) {
                             wl.setWaterlogged(false);
                             t.setBlockData(wl, false);
+                            zone.unwaterlogged.add(new long[]{x, y, z});
                         }
                     }
                 }
+            }
+        }
+    }
+
+    private void expireZone(SpongeZone z) {
+        World w = Bukkit.getWorld(z.world);
+        if (w == null || !w.isChunkLoaded(z.x >> 4, z.z >> 4)) return;
+        Block b = w.getBlockAt(z.x, z.y, z.z);
+        if (b.getType() == Material.WET_SPONGE || b.getType() == Material.SPONGE) b.setType(Material.AIR, false);
+        if (!plugin.getConfig().getBoolean("raid-sponge.restore-water", true)) return;
+        for (long[] p : z.removedSources) {
+            Block t = w.getBlockAt((int) p[0], (int) p[1], (int) p[2]);
+            if (t.getType().isAir()) t.setType(Material.WATER, true);
+        }
+        for (long[] p : z.unwaterlogged) {
+            Block t = w.getBlockAt((int) p[0], (int) p[1], (int) p[2]);
+            if (t.getBlockData() instanceof Waterlogged wl && !wl.isWaterlogged()) {
+                wl.setWaterlogged(true);
+                t.setBlockData(wl, true);
             }
         }
     }
@@ -443,35 +488,33 @@ public final class RaidManager {
         int r = plugin.getConfig().getInt("raid-sponge.radius", 2);
         String wn = b.getWorld().getName();
         for (SpongeZone z : zones) {
-            if (z.world().equals(wn) && Math.abs(b.getX() - z.x()) <= r
-                    && Math.abs(b.getY() - z.y()) <= r && Math.abs(b.getZ() - z.z()) <= r) return true;
+            if (z.world.equals(wn) && Math.abs(b.getX() - z.x) <= r
+                    && Math.abs(b.getY() - z.y) <= r && Math.abs(b.getZ() - z.z) <= r) return true;
         }
         return false;
     }
 
-    // ---------------------------------------------------------------- periodic
+    // ---------------------------------------------------------------- periodic (every second)
 
     public void tick() {
         long now = System.currentTimeMillis();
 
         for (Iterator<Map.Entry<UUID, Long>> it = tags.entrySet().iterator(); it.hasNext(); ) {
             Map.Entry<UUID, Long> e = it.next();
+            Player p = Bukkit.getPlayer(e.getKey());
             if (e.getValue() <= now) {
                 it.remove();
-                Player p = Bukkit.getPlayer(e.getKey());
                 if (p != null) p.sendActionBar(Util.c("<green>You are no longer in combat."));
+            } else if (p != null) {
+                p.sendActionBar(Util.c("<red>Combat " + ((e.getValue() - now + 999) / 1000) + "s"));
             }
         }
 
         for (Iterator<SpongeZone> it = zones.iterator(); it.hasNext(); ) {
             SpongeZone z = it.next();
-            if (z.expires() > now) continue;
+            if (z.expires > now) continue;
             it.remove();
-            World w = Bukkit.getWorld(z.world());
-            if (w != null && w.isChunkLoaded(z.x() >> 4, z.z() >> 4)) {
-                Block b = w.getBlockAt(z.x(), z.y(), z.z());
-                if (b.getType() == Material.WET_SPONGE || b.getType() == Material.SPONGE) b.setType(Material.AIR, false);
-            }
+            expireZone(z);
         }
 
         for (Claim c : plugin.claims.snapshot()) {
@@ -486,5 +529,11 @@ public final class RaidManager {
                 }
             }
         }
+    }
+
+    /** On shutdown: put back water for active sponge zones. */
+    public void restoreAllZones() {
+        for (SpongeZone z : zones) expireZone(z);
+        zones.clear();
     }
 }

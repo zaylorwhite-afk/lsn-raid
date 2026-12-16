@@ -1,5 +1,7 @@
 package dev.lsraid;
 
+import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.Tag;
@@ -19,7 +21,6 @@ import org.bukkit.event.hanging.HangingBreakEvent;
 import org.bukkit.event.player.*;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.persistence.PersistentDataType;
 
 import java.util.List;
 import java.util.UUID;
@@ -77,23 +78,25 @@ public final class BlockListener implements Listener {
             customPlace(e, p, b, ri);
             return;
         }
-        if (bypass(p)) return;
         Claim c = cm().at(b);
-        if (c != null && !cm().isMember(c, p.getUniqueId())) {
+        if (c != null && !bypass(p) && !cm().isMember(c, p.getUniqueId())) {
             e.setCancelled(true);
             deny(p);
             return;
         }
         if (isChestType(b.getType()) && nextToChest(b)) {
             for (BlockFace f : SIDES) {
-                if (cm().chestAt(b.getRelative(f)) != null) {
+                Block r = b.getRelative(f);
+                if (cm().chestAt(r) != null || plugin.cannons.at(r) != null) {
                     e.setCancelled(true);
-                    Util.msg(p, "<red>You cannot place a chest next to a Claim Chest.");
+                    Util.msg(p, "<red>You cannot place a chest next to a Claim Chest or Cannon.");
                     return;
                 }
             }
         }
         if (c != null && !c.damage.isEmpty()) c.damage.remove(Util.pack(b.getX(), b.getY(), b.getZ()));
+        EntityType st = plugin.items.spawnerType(e.getItemInHand());
+        if (st != null && b.getType() == Material.SPAWNER) plugin.spawners.placed(b, st);
     }
 
     private void customPlace(BlockPlaceEvent e, Player p, Block b, RaidItem ri) {
@@ -101,13 +104,24 @@ public final class BlockListener implements Listener {
             case CLAIM_CHEST -> placeClaimChest(e, p, b);
             case RAID_TNT -> {
                 e.setCancelled(true);
-                Location l = b.getLocation().add(0.5, 0, 0.5);
-                if (!plugin.raids.useCheck(p, l, plugin.getConfig().getDouble("raid-tnt.radius", 3))) return;
-                TNTPrimed t = b.getWorld().spawn(l, TNTPrimed.class);
-                t.setFuseTicks(plugin.getConfig().getInt("raid-tnt.fuse-ticks", 80));
-                t.getPersistentDataContainer().set(plugin.keyEnt, PersistentDataType.STRING, "raid_tnt");
-                t.getPersistentDataContainer().set(plugin.keyOwner, PersistentDataType.STRING, p.getUniqueId().toString());
+                Claim own = cm().at(b);
+                if (own != null && !own.fob && cm().isMember(own, p.getUniqueId())) {
+                    Util.msg(p, "<red>Raid TNT cannot be placed inside your own claim.");
+                    return;
+                }
+                var cfg = plugin.getConfig();
+                double radius = cfg.getDouble("raid-tnt.radius", 5);
+                Location center = b.getLocation().add(0.5, 0.5, 0.5);
+                if (!plugin.raids.useCheck(p, center, radius)) return;
+                UUID sid = p.getUniqueId();
                 Util.consume(p, e.getHand());
+                plugin.raids.armCharge(p, b, Material.TNT, cfg.getInt("raid-tnt.fuse-ticks", 80), () ->
+                        plugin.raids.detonate(Bukkit.getPlayer(sid), sid, center, radius,
+                                cfg.getInt("raid-tnt.block-damage", 20), false,
+                                cfg.getDouble("raid-tnt.chest-damage-percent", 10), true));
+            }
+            case CANNON -> {
+                if (!plugin.cannons.place(p, b)) e.setCancelled(true);
             }
             case RAID_SPONGE -> placeSponge(e, p, b);
             case RAID_CLAIM -> placeFob(e, p, b);
@@ -225,6 +239,18 @@ public final class BlockListener implements Listener {
         Player p = e.getPlayer();
         Block b = e.getBlock();
         UUID me = p.getUniqueId();
+        CannonManager.Cannon can = plugin.cannons.at(b);
+        if (can != null) {
+            if (plugin.cannons.isTeam(can, me) || bypass(p)) {
+                e.setCancelled(true);
+                plugin.cannons.pickUp(can);
+                Util.msg(p, "<yellow>Cannon picked up.");
+            } else {
+                e.setCancelled(true);
+                p.sendActionBar(Util.c("<red>Attack the cannon to damage it."));
+            }
+            return;
+        }
         Claim chest = cm().chestAt(b);
         if (chest != null) {
             if (chest.fob && cm().isMember(chest, me)) {
@@ -238,20 +264,25 @@ public final class BlockListener implements Listener {
             else Util.msg(p, "<red>This block can only be destroyed with raid explosives.");
             return;
         }
-        if (bypass(p)) return;
         Claim c = cm().at(b);
-        if (c == null) return;
-        if (!cm().isMember(c, me)) {
-            e.setCancelled(true);
-            deny(p);
-            return;
+        if (c != null && !bypass(p)) {
+            if (!cm().isMember(c, me)) {
+                e.setCancelled(true);
+                deny(p);
+                return;
+            }
+            if (b.getType() == Material.SPAWNER && plugin.raids.raidActive(c)) {
+                e.setCancelled(true);
+                Util.msg(p, "<red>Spawners cannot be broken during a raid.");
+                return;
+            }
         }
-        if (b.getType() == Material.SPAWNER && plugin.raids.raidActive(c)) {
-            e.setCancelled(true);
-            Util.msg(p, "<red>Spawners cannot be broken during a raid.");
-            return;
+        if (c != null && !c.damage.isEmpty()) c.damage.remove(Util.pack(b.getX(), b.getY(), b.getZ()));
+        if (b.getType() == Material.SPAWNER && p.getGameMode() != GameMode.CREATIVE) {
+            e.setExpToDrop(0);
+            e.setDropItems(false);
+            if (plugin.spawners.mined(p, b)) e.setCancelled(true);
         }
-        if (!c.damage.isEmpty()) c.damage.remove(Util.pack(b.getX(), b.getY(), b.getZ()));
     }
 
     // ---------------------------------------------------------------- interaction
@@ -294,7 +325,7 @@ public final class BlockListener implements Listener {
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onEntityInteract(PlayerInteractEntityEvent e) {
         Entity en = e.getRightClicked();
-        if (en instanceof Player || plugin.raids.isCannon(en)) return;
+        if (en instanceof Player || plugin.cannons.isCannonEntity(en) || plugin.ravagers.isRam(en)) return;
         Player p = e.getPlayer();
         if (bypass(p)) return;
         Claim c = cm().at(en.getLocation());
@@ -305,10 +336,6 @@ public final class BlockListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onArmorStand(PlayerArmorStandManipulateEvent e) {
-        if (plugin.raids.isCannon(e.getRightClicked())) {
-            e.setCancelled(true);
-            return;
-        }
         Player p = e.getPlayer();
         if (bypass(p)) return;
         Claim c = cm().at(e.getRightClicked().getLocation());
@@ -321,7 +348,6 @@ public final class BlockListener implements Listener {
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onDamage(EntityDamageByEntityEvent e) {
         Entity victim = e.getEntity();
-        if (plugin.raids.isCannon(victim)) return;
         Entity d = e.getDamager();
         Player attacker = null;
         if (d instanceof Player pl) attacker = pl;
@@ -332,6 +358,20 @@ public final class BlockListener implements Listener {
         if (c == null || cm().isMember(c, attacker.getUniqueId())) return;
         e.setCancelled(true);
         deny(attacker);
+    }
+
+    /** PvP damage combat-tags both players. */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onPvp(EntityDamageByEntityEvent e) {
+        if (!(e.getEntity() instanceof Player victim)) return;
+        Entity d = e.getDamager();
+        Player attacker = null;
+        if (d instanceof Player pl) attacker = pl;
+        else if (d instanceof Projectile pr && pr.getShooter() instanceof Player sp) attacker = sp;
+        else if (d instanceof TNTPrimed t && t.getSource() instanceof Player sp) attacker = sp;
+        if (attacker == null || attacker.equals(victim)) return;
+        plugin.raids.tagPvp(attacker);
+        plugin.raids.tagPvp(victim);
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -378,23 +418,12 @@ public final class BlockListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGH)
     public void onEntityExplode(EntityExplodeEvent e) {
-        Entity en = e.getEntity();
-        if (en instanceof TNTPrimed t) {
-            String type = t.getPersistentDataContainer().get(plugin.keyEnt, PersistentDataType.STRING);
-            if (type != null) {
-                e.setCancelled(true);
-                e.blockList().clear();
-                plugin.raids.detonateEntity(t, type);
-                t.remove();
-                return;
-            }
-        }
-        e.blockList().removeIf(b -> cm().at(b) != null);
+        e.blockList().removeIf(b -> cm().at(b) != null || plugin.cannons.at(b) != null);
     }
 
     @EventHandler(priority = EventPriority.HIGH)
     public void onBlockExplode(BlockExplodeEvent e) {
-        e.blockList().removeIf(b -> cm().at(b) != null);
+        e.blockList().removeIf(b -> cm().at(b) != null || plugin.cannons.at(b) != null);
     }
 
     @EventHandler(ignoreCancelled = true)
