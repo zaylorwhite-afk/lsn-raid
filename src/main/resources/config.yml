@@ -1,0 +1,98 @@
+# LifestealRaid configuration
+disabled-worlds: []
+
+claim:
+  initial-shield-charge-seconds: 3600
+  max-members: 8
+  # Block /claim unclaim while the claim is being raided or you are combat tagged
+  block-unclaim-during-raid: true
+
+claimchest:
+  cooldown-seconds: 300
+  # Needs Vault + an economy plugin. 0 = free.
+  vault-cost: 0.0
+
+expansion:
+  # ITEM or VAULT
+  currency: ITEM
+  max-chunks: 9
+  item: DIAMOND
+  item-base-cost: 8
+  item-increment: 4
+  vault-base-cost: 5000.0
+  vault-increment: 2500.0
+
+shield:
+  max-charge-seconds: 86400
+  warmup-seconds: 900
+  auto-delay-seconds: 900
+  # charge gained per real second while a member is online and the shield is inactive.
+  # Divided by team size, so smaller teams charge faster.
+  charge-rate-per-second: 4.0
+  block-activation-during-raid: true
+
+raid:
+  duration-seconds: 600
+  combat-tag-seconds: 180
+  glow-seconds: 60
+  alert-cooldown-seconds: 20
+  blocked-commands: [spawn, tpa, tpahere, tpaccept, home, homes, ec, enderchest, warp, back, rtp, raidclaim]
+
+protection:
+  # false = players inside a claim can still be fought by raiders (needed for raiding)
+  protect-players: false
+
+# Custom block HP used by raid explosions. Only damaged blocks are stored.
+block-hp:
+  default: 10
+  materials:
+    END_STONE: 20
+    OBSIDIAN: 40
+    CRYING_OBSIDIAN: 40
+    REINFORCED_DEEPSLATE: 80
+  # damaged-block data is cleared after the claim has not been raided this long
+  repair-after-seconds: 1800
+
+claim-chest:
+  chest-damage-radius: 5
+
+creeper-charge:
+  fuse-ticks: 50
+  radius: 8
+  block-damage: 15
+  chest-damage-percent: 25
+
+raid-tnt:
+  fuse-ticks: 80
+  radius: 3
+  block-damage: 20
+  chest-damage-percent: 10
+
+cannon:
+  health: 40
+  cooldown-seconds: 5
+  radius: 4
+  block-damage: 30
+  chest-damage-percent: 15
+  range-blocks: 64
+  speed: 1.5
+
+claim-finder:
+  range-blocks: 500
+  break-chance: 0.25
+  cooldown-seconds: 3
+
+lockpick:
+  max-uses: 10
+  door-chance: 0.25
+  chest-chance: 0.20
+
+raid-sponge:
+  # 2 = 5x5x5
+  radius: 2
+  duration-seconds: 120
+
+raid-claim:
+  duration-hours: 24
+  # must be placed within this many chunks of an enemy claim
+  max-distance-chunks: 4
