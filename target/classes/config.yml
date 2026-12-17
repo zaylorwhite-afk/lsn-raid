@@ -46,6 +46,8 @@ raid-team:
   team-chest-in-combat: false
   # Allow /raidclaimchest from anywhere (otherwise only inside the Raid Claim base)
   claim-chest-anywhere: false
+  # Warmup for /raidclaim (Go to Claim menu); moving or taking damage cancels it
+  teleport-warmup-seconds: 10
 
 combat:
   # Raiders and online defenders when a raid starts or continues

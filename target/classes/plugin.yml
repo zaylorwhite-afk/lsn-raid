@@ -21,7 +21,7 @@ commands:
     description: View raid item crafting recipes
     usage: /raidrecipes
   raidclaim:
-    description: Teleport to your team's Raid Claim base
+    description: Open the Go to Claim menu (teleport to your claim or Raid Claim base)
     usage: /raidclaim
   raidteam:
     description: Show your raid team (members, combat, Raid Claim base)

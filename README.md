@@ -28,4 +28,5 @@ All numbers are in `config.yml`. Data files: `claims.yml`, `cannons.yml`, `spawn
 | `/raidteam` | Team overview: online/offline members, combat timers, Power, shield, raid status, Raid Claim base |
 | `/raidteamchest` | Shared 27-slot Team Chest (not while combat tagged). Drops at the Claim Chest if the claim is destroyed |
 | `/raidclaimchest` | 27-slot chest at your Raid Claim base (stand inside the base). Moves into the Team Chest when the base expires |
+| `/raidclaim` | "Go to Claim" menu: teleport to your claim or Raid Claim base after a 10s warmup (cancelled by moving, damage or combat) |
 | `/raidclaimchat [message]` (`/rcc`) | Message your team; with no message, toggles team chat |

@@ -394,20 +394,7 @@ public final class Commands implements CommandExecutor, TabCompleter {
             Util.msg(s, "Players only.");
             return;
         }
-        Claim mine = plugin.claims.ofMember(p.getUniqueId());
-        Claim fob = mine == null ? null : plugin.claims.fobOf(mine);
-        if (fob == null) {
-            Util.msg(p, "<red>Your team has no active Raid Claim base.");
-            return;
-        }
-        if (plugin.raids.isTagged(p.getUniqueId())) {
-            Util.msg(p, "<red>You cannot teleport while in combat (" + plugin.raids.tagRemaining(p.getUniqueId()) + "s).");
-            return;
-        }
-        Location l = fob.chestLocation();
-        if (l == null) return;
-        p.teleport(l.add(0.5, 1, 0.5));
-        Util.msg(p, "<green>Teleported to your Raid Claim base.");
+        plugin.team.openGoTo(p);
     }
 
     // ---------------------------------------------------------------- tab

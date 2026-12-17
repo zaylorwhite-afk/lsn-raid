@@ -13,6 +13,7 @@ public final class LifestealRaid extends JavaPlugin {
     public ItemManager items;
     public ShieldManager shields;
     public RaidManager raids;
+    public RaidTeam team;
     public CannonManager cannons;
     public SpawnerManager spawners;
     public ArtifactManager artifacts;
@@ -49,7 +50,7 @@ public final class LifestealRaid extends JavaPlugin {
         pm.registerEvents(artifacts, this);
         pm.registerEvents(ravagers, this);
 
-        RaidTeam team = new RaidTeam(this);
+        team = new RaidTeam(this);
         pm.registerEvents(team, this);
         for (String n : List.of("raidteam", "raidteamchest", "raidclaimchest", "raidclaimchat")) {
             PluginCommand pc = getCommand(n);
@@ -109,6 +110,7 @@ public final class LifestealRaid extends JavaPlugin {
             raids.removeCharges();
             raids.restoreAllZones();
         }
+        if (team != null) team.cancelAll();
         if (claims != null) claims.save();
         if (items != null) items.unregisterRecipes();
     }

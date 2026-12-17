@@ -4,6 +4,7 @@ dev/lsraid/ShieldManager.class
 dev/lsraid/ClaimManager$Invite.class
 dev/lsraid/CannonManager$Cannon.class
 dev/lsraid/RavagerManager$Ram.class
+dev/lsraid/RaidTeam$GoToHolder.class
 dev/lsraid/Util.class
 dev/lsraid/Gui$ClaimHolder.class
 dev/lsraid/LifestealRaid.class
