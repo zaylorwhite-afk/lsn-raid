@@ -140,7 +140,7 @@ public final class Gui implements Listener {
 
         List<String> info = new ArrayList<>();
         info.add("<gray>Leader: <white>" + Util.name(c.owner));
-        info.add("<gray>Power: <white>" + plugin.claims.power(c));
+        info.add("<gray>Power: " + plugin.claims.powerText(c));
         info.add("<gray>Claim Size: <white>" + c.chunks.size() + " chunk" + (c.chunks.size() == 1 ? "" : "s"));
         info.add("<gray>Shield: " + plugin.shields.enabledText(c));
         info.add("<gray>Claim Chest HP: <white>" + (int) Math.ceil(c.chestHp) + "%");

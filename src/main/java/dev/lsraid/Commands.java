@@ -206,7 +206,7 @@ public final class Commands implements CommandExecutor, TabCompleter {
         Util.msg(p, "<gold>Claim info" + (c.fob ? " (Raid Claim base)" : ""));
         Util.msg(p, "<gray>Leader: <white>" + Util.name(c.owner));
         if (!c.fob) {
-            Util.msg(p, "<gray>Power: <white>" + plugin.claims.power(c) + " <gray>| Claim Size: <white>" + c.chunks.size()
+            Util.msg(p, "<gray>Power: " + plugin.claims.powerText(c) + " <gray>| Claim Size: <white>" + c.chunks.size()
                     + " chunk" + (c.chunks.size() == 1 ? "" : "s") + " <gray>| Shield: " + plugin.shields.enabledText(c));
         }
         Util.msg(p, "<gray>Chunk: <white>X " + (cx * 16) + " to " + (cx * 16 + 15) + ", Z " + (cz * 16) + " to " + (cz * 16 + 15));

@@ -109,6 +109,20 @@ public final class ClaimManager {
         return p;
     }
 
+    /** Leaderboard position by Power among all claims (1 = strongest; ties share a rank). */
+    public int powerRank(Claim c) {
+        int mine = power(c), rank = 1;
+        for (Claim o : all()) {
+            if (!o.fob && o != c && power(o) > mine) rank++;
+        }
+        return rank;
+    }
+
+    /** "<gold>8 <gray>(#2,283)" */
+    public String powerText(Claim c) {
+        return "<gold>" + power(c) + " <gray>(#" + String.format(java.util.Locale.US, "%,d", powerRank(c)) + ")";
+    }
+
     // ---------------------------------------------------------------- mutate
 
     public void markDirty() {

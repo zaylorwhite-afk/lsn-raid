@@ -163,7 +163,7 @@ public final class ItemListener implements Listener {
     private void info(Player p, Claim c) {
         p.sendMessage(Util.c("<yellow><bold>" + Util.name(c.owner) + "'s Claim"));
         p.sendMessage(Util.c("<white>Leader: <yellow>" + Util.name(c.owner)));
-        p.sendMessage(Util.c("<white>Power: <gold>" + plugin.claims.power(c)));
+        p.sendMessage(Util.c("<white>Power: " + plugin.claims.powerText(c)));
         p.sendMessage(Util.c("<white>Claim Size: <green>" + c.chunks.size()));
         p.sendMessage(Util.c("<white>Shield: " + plugin.shields.enabledText(c)));
     }
