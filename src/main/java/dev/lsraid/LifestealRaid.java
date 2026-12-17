@@ -49,6 +49,13 @@ public final class LifestealRaid extends JavaPlugin {
         pm.registerEvents(artifacts, this);
         pm.registerEvents(ravagers, this);
 
+        RaidTeam team = new RaidTeam(this);
+        pm.registerEvents(team, this);
+        for (String n : List.of("raidteam", "raidteamchest", "raidclaimchest", "raidclaimchat")) {
+            PluginCommand pc = getCommand(n);
+            if (pc != null) pc.setExecutor(team);
+        }
+
         Commands cmds = new Commands(this);
         for (String n : List.of("claimchest", "claim", "raidgive", "raidrecipes", "raidclaim", "raidconfig", "raidreload")) {
             PluginCommand pc = getCommand(n);

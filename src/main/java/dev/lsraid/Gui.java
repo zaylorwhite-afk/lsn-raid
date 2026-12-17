@@ -54,6 +54,33 @@ public final class Gui implements Listener {
         return inv;
     }
 
+    /** Plain shared storage: the team chest or a Raid Claim base chest. */
+    public static final class StorageHolder implements InventoryHolder {
+        final UUID claimId;
+        Inventory inv;
+
+        StorageHolder(UUID claimId) {
+            this.claimId = claimId;
+        }
+
+        @Override
+        public Inventory getInventory() {
+            return inv;
+        }
+    }
+
+    public static Inventory newStorage(Claim c) {
+        StorageHolder h = new StorageHolder(c.id);
+        Inventory inv = Bukkit.createInventory(h, 27, Util.c(c.fob ? "<dark_red>Raid Claim Chest" : "<dark_aqua>Team Chest"));
+        h.inv = inv;
+        return inv;
+    }
+
+    public static Inventory storage(Claim c) {
+        if (c.storage == null) c.storage = newStorage(c);
+        return c.storage;
+    }
+
     public static final class RecipeHolder implements InventoryHolder {
         final RaidItem item; // null = menu
         Inventory inv;

@@ -13,6 +13,7 @@
 /home/user/lsn-raid/src/main/java/dev/lsraid/PlayerListener.java
 /home/user/lsn-raid/src/main/java/dev/lsraid/RaidItem.java
 /home/user/lsn-raid/src/main/java/dev/lsraid/RaidManager.java
+/home/user/lsn-raid/src/main/java/dev/lsraid/RaidTeam.java
 /home/user/lsn-raid/src/main/java/dev/lsraid/RavagerManager.java
 /home/user/lsn-raid/src/main/java/dev/lsraid/ShieldManager.java
 /home/user/lsn-raid/src/main/java/dev/lsraid/SpawnerManager.java

@@ -239,6 +239,13 @@ public final class Commands implements CommandExecutor, TabCompleter {
         for (Claim f : plugin.claims.snapshot()) {
             if (f.fob && mine.id.equals(f.parent)) plugin.raids.removeFobBlock(f);
         }
+        if (mine.storage != null) {
+            new ArrayList<>(mine.storage.getViewers()).forEach(v -> v.closeInventory());
+            for (ItemStack is : mine.storage.getContents()) {
+                if (is != null && !is.getType().isAir()) give(p, is);
+            }
+            mine.storage.clear();
+        }
         plugin.claims.remove(mine);
         if (cl != null && cl.getWorld() != null && cl.getBlock().getType() == org.bukkit.Material.CHEST) {
             cl.getBlock().setType(org.bukkit.Material.AIR, false);
@@ -251,7 +258,7 @@ public final class Commands implements CommandExecutor, TabCompleter {
             }
             mine.artifacts.clear();
         }
-        Util.msg(p, "<green>Your claim was removed. Your Claim Chest and Artifacts were returned.");
+        Util.msg(p, "<green>Your claim was removed. Your Claim Chest, Artifacts and Team Chest were returned.");
     }
 
     // ---------------------------------------------------------------- /raidgive

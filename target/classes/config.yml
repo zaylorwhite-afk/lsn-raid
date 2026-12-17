@@ -41,6 +41,12 @@ raid:
   blocked-commands: [tp, teleport, tpa, tpahere, tpaccept, tpyes, tpask, home, homes, sethome, spawn, rtp, wild,
     warp, warps, back, ec, enderchest, raidclaim, hub, lobby]
 
+raid-team:
+  # Allow /raidteamchest while combat tagged
+  team-chest-in-combat: false
+  # Allow /raidclaimchest from anywhere (otherwise only inside the Raid Claim base)
+  claim-chest-anywhere: false
+
 combat:
   # Raiders and online defenders when a raid starts or continues
   raid-tag-seconds: 300

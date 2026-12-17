@@ -40,6 +40,9 @@ public final class Claim {
     /** Artifacts menu inside the Claim Chest (9 slots, shared by all viewers). */
     public Inventory artifacts;
 
+    /** /raidteamchest for a claim, /raidclaimchest for a Raid Claim base (27 slots, created on first use). */
+    public Inventory storage;
+
     /** Remaining HP of damaged blocks only. */
     public final Map<Long, Integer> damage = new HashMap<>();
 

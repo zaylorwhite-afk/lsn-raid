@@ -1,5 +1,6 @@
 package dev.lsraid;
 
+import org.bukkit.inventory.Inventory;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.block.Block;
@@ -174,6 +175,7 @@ public final class ClaimManager {
 
     /** Removes the claim from all indexes (and its fobs). Does not touch world blocks. */
     public void remove(Claim c) {
+        dumpStorage(c);
         Map<Long, Claim> m = byChunk.get(c.world);
         if (m != null) {
             for (Long k : c.chunks) {
@@ -189,6 +191,28 @@ public final class ClaimManager {
         }
         invites.values().removeIf(i -> i.claimId().equals(c.id));
         dirty = true;
+    }
+
+    /**
+     * Empties a claim's storage before it is removed: a Raid Claim base moves its items into the
+     * team chest (if the team still exists), anything else drops at the chest / beacon.
+     */
+    private void dumpStorage(Claim c) {
+        if (c.storage == null) return;
+        new ArrayList<>(c.storage.getViewers()).forEach(v -> v.closeInventory());
+        List<ItemStack> left = new ArrayList<>();
+        Claim parent = c.fob ? get(c.parent) : null;
+        for (ItemStack is : c.storage.getContents()) {
+            if (is == null || is.getType().isAir()) continue;
+            if (parent != null) left.addAll(Gui.storage(parent).addItem(is).values());
+            else left.add(is);
+        }
+        c.storage.clear();
+        Location l = c.chestLocation();
+        if (l != null && !left.isEmpty()) {
+            Location mid = l.add(0.5, 0.5, 0.5);
+            for (ItemStack is : left) l.getWorld().dropItemNaturally(mid, is);
+        }
     }
 
     // ---------------------------------------------------------------- persistence
@@ -229,6 +253,13 @@ public final class ClaimManager {
                         for (int i = 0; i < arts.size() && i < c.artifacts.getSize(); i++) {
                             if (arts.get(i) instanceof ItemStack is) c.artifacts.setItem(i, is);
                         }
+                    }
+                }
+                List<?> st = s.getList("storage");
+                if (st != null) {
+                    Inventory inv = Gui.storage(c);
+                    for (int i = 0; i < st.size() && i < inv.getSize(); i++) {
+                        if (st.get(i) instanceof ItemStack is) inv.setItem(i, is);
                     }
                 }
                 for (String d : s.getStringList("damage")) {
@@ -282,6 +313,11 @@ public final class ClaimManager {
                 List<ItemStack> arts = new ArrayList<>();
                 for (ItemStack is : c.artifacts.getContents()) arts.add(is);
                 y.set(p + "artifacts", arts);
+            }
+            if (c.storage != null && !c.storage.isEmpty()) {
+                List<ItemStack> st = new ArrayList<>();
+                for (ItemStack is : c.storage.getContents()) st.add(is);
+                y.set(p + "storage", st);
             }
             List<String> dm = new ArrayList<>();
             for (Map.Entry<Long, Integer> e : c.damage.entrySet()) {

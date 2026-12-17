@@ -23,6 +23,19 @@ commands:
   raidclaim:
     description: Teleport to your team's Raid Claim base
     usage: /raidclaim
+  raidteam:
+    description: Show your raid team (members, combat, Raid Claim base)
+    usage: /raidteam
+  raidteamchest:
+    description: Open your team's shared chest
+    usage: /raidteamchest
+  raidclaimchest:
+    description: Open your Raid Claim base's chest (stand inside the base)
+    usage: /raidclaimchest
+  raidclaimchat:
+    description: Message your raid team, or toggle team chat
+    usage: /raidclaimchat [message]
+    aliases: [rcc]
 
   raidconfig:
     description: View or change a config setting in-game (admin)

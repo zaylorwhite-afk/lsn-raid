@@ -20,3 +20,12 @@ Push to GitHub -> Actions tab -> latest run -> download artifact `LifestealRaid-
 | `iron_golem_spawner`, `husk_spawner`, `creeper_spawner`, `cave_spider_spawner`, ... | Stackable spawners (right-click a placed one of the same type). Mining rolls `spawners.break-chance`. |
 
 All numbers are in `config.yml`. Data files: `claims.yml`, `cannons.yml`, `spawners.yml`.
+
+## Raid team commands
+
+| Command | What it does |
+|---|---|
+| `/raidteam` | Team overview: online/offline members, combat timers, Power, shield, raid status, Raid Claim base |
+| `/raidteamchest` | Shared 27-slot Team Chest (not while combat tagged). Drops at the Claim Chest if the claim is destroyed |
+| `/raidclaimchest` | 27-slot chest at your Raid Claim base (stand inside the base). Moves into the Team Chest when the base expires |
+| `/raidclaimchat [message]` (`/rcc`) | Message your team; with no message, toggles team chat |

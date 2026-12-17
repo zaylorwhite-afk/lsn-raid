@@ -9,6 +9,7 @@ dev/lsraid/Gui$ClaimHolder.class
 dev/lsraid/LifestealRaid.class
 dev/lsraid/ItemListener$2.class
 dev/lsraid/ClaimManager.class
+dev/lsraid/RaidTeam.class
 dev/lsraid/Claim.class
 dev/lsraid/Holograms.class
 dev/lsraid/CannonManager.class
@@ -22,6 +23,7 @@ dev/lsraid/PlayerListener.class
 dev/lsraid/RaidManager.class
 dev/lsraid/RaidManager$1.class
 dev/lsraid/ArtifactManager.class
+dev/lsraid/Gui$StorageHolder.class
 dev/lsraid/ItemListener$1.class
 dev/lsraid/Economy.class
 dev/lsraid/Claim$Mode.class
