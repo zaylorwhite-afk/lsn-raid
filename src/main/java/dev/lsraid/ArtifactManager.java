@@ -13,6 +13,8 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockGrowEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
 
 import java.util.HashSet;
 import java.util.Set;
@@ -21,11 +23,14 @@ import java.util.UUID;
 /**
  * Hermes Artifact: flight for members inside their own claim, revoked in combat or during a raid.
  * Fertilizer Artifact: crops in the claim grow two stages per growth tick.
+ * Spelunker Artifact: Haste II for members while inside their own claim.
  */
 public final class ArtifactManager implements Listener {
     private final LifestealRaid plugin;
     /** Players whose flight was granted by Hermes (so admin/creative flight is never touched). */
     private final Set<UUID> granted = new HashSet<>();
+    /** Players whose Haste was given by Spelunker. */
+    private final Set<UUID> hasted = new HashSet<>();
 
     public ArtifactManager(LifestealRaid plugin) {
         this.plugin = plugin;
@@ -52,7 +57,31 @@ public final class ArtifactManager implements Listener {
         if (msg != null && !msg.isEmpty()) p.sendMessage(Util.c(msg));
     }
 
+    private void updateHaste(Player p) {
+        Claim c = plugin.claims.at(p.getLocation());
+        boolean want = c != null && !c.fob && c.members.contains(p.getUniqueId())
+                && plugin.claims.hasArtifact(c, RaidItem.SPELUNKER_ARTIFACT);
+        PotionEffect cur = p.getPotionEffect(PotionEffectType.HASTE);
+        if (want) {
+            // Don't overwrite a stronger or temporary Haste from somewhere else.
+            if (cur != null && !hasted.contains(p.getUniqueId())) return;
+            if (cur == null || cur.getAmplifier() != 1) {
+                p.addPotionEffect(new PotionEffect(PotionEffectType.HASTE, PotionEffect.INFINITE_DURATION, 1, true, false, true));
+            }
+            hasted.add(p.getUniqueId());
+        } else {
+            clearHaste(p);
+        }
+    }
+
+    private void clearHaste(Player p) {
+        if (!hasted.remove(p.getUniqueId())) return;
+        PotionEffect cur = p.getPotionEffect(PotionEffectType.HASTE);
+        if (cur != null && cur.isInfinite() && cur.getAmplifier() == 1) p.removePotionEffect(PotionEffectType.HASTE);
+    }
+
     private void update(Player p) {
+        updateHaste(p);
         if (!survival(p)) {
             granted.remove(p.getUniqueId());
             return;
@@ -79,6 +108,11 @@ public final class ArtifactManager implements Listener {
             if (p != null) revokeFlight(p, null);
         }
         granted.clear();
+        for (UUID u : new HashSet<>(hasted)) {
+            Player p = Bukkit.getPlayer(u);
+            if (p != null) clearHaste(p);
+        }
+        hasted.clear();
     }
 
     @EventHandler(ignoreCancelled = true)
@@ -86,14 +120,13 @@ public final class ArtifactManager implements Listener {
         if ((e.getFrom().getBlockX() >> 4) == (e.getTo().getBlockX() >> 4)
                 && (e.getFrom().getBlockZ() >> 4) == (e.getTo().getBlockZ() >> 4)) return;
         Player p = e.getPlayer();
-        if (granted.contains(p.getUniqueId())) {
-            Bukkit.getScheduler().runTask(plugin, () -> update(p));
-        }
+        Bukkit.getScheduler().runTask(plugin, () -> update(p));
     }
 
     @EventHandler
     public void onQuit(PlayerQuitEvent e) {
         revokeFlight(e.getPlayer(), null);
+        clearHaste(e.getPlayer());
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)

@@ -16,6 +16,7 @@ Push to GitHub -> Actions tab -> latest run -> download artifact `LifestealRaid-
 | `lockpick`, `raid_claim` | Unchanged. |
 | `hermes_artifact` | Legendary. In the Claim Chest's Artifacts: flight inside your claim, removed in combat / during raids. |
 | `fertilizer_artifact` | Common. 2x crop growth in the claim. |
+| `spelunker_artifact` | Common. Permanent Haste II for members while in the claim. |
 | `iron_golem_spawner`, `husk_spawner`, `creeper_spawner`, `cave_spider_spawner`, ... | Stackable spawners (right-click a placed one of the same type). Mining rolls `spawners.break-chance`. |
 
 All numbers are in `config.yml`. Data files: `claims.yml`, `cannons.yml`, `spawners.yml`.

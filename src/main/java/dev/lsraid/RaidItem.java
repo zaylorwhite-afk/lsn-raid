@@ -31,7 +31,10 @@ public enum RaidItem {
             "<gold>Legendary", "<gray>Grants flight inside your claim.",
             "<gray>Disabled while in combat or during a raid.", "<gray>Put it in your Claim Chest's Artifacts."),
     FERTILIZER_ARTIFACT("fertilizer_artifact", Material.BONE_MEAL, "<green><bold>Fertilizer Artifact",
-            "<white>Common", "<gray>Crops in your claim grow 2x faster.", "<gray>Put it in your Claim Chest's Artifacts.");
+            "<white>Common", "<gray>Crops in your claim grow 2x faster.", "<gray>Put it in your Claim Chest's Artifacts."),
+    SPELUNKER_ARTIFACT("spelunker_artifact", Material.GOLDEN_PICKAXE, "<aqua><bold>Spelunker Artifact",
+            "<gray>Permanent Haste II when in claim", "", "<gray>Rarity: <white>Common",
+            "<gray>Place artifacts in claim chest artifacts menu");
 
     public final String id;
     public final Material material;
@@ -46,7 +49,7 @@ public enum RaidItem {
     }
 
     public boolean isArtifact() {
-        return this == HERMES_ARTIFACT || this == FERTILIZER_ARTIFACT;
+        return this == HERMES_ARTIFACT || this == FERTILIZER_ARTIFACT || this == SPELUNKER_ARTIFACT;
     }
 
     public static RaidItem byName(String s) {

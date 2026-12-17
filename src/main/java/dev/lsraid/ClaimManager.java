@@ -103,7 +103,7 @@ public final class ClaimManager {
             for (ItemStack is : c.artifacts.getContents()) {
                 RaidItem t = plugin.items.identify(is);
                 if (t == RaidItem.HERMES_ARTIFACT) p += cfg.getInt("power.legendary-artifact", 50);
-                else if (t == RaidItem.FERTILIZER_ARTIFACT) p += cfg.getInt("power.common-artifact", 10);
+                else if (t == RaidItem.FERTILIZER_ARTIFACT || t == RaidItem.SPELUNKER_ARTIFACT) p += cfg.getInt("power.common-artifact", 10);
             }
         }
         return p;
