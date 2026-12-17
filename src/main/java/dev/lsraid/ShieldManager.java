@@ -44,6 +44,15 @@ public final class ShieldManager {
         return "<red>INACTIVE";
     }
 
+    /** Extra Claim Chest hologram line while the shield is counting down to activation, else "". */
+    public String hologramLine(Claim c) {
+        if (c.fob || c.shieldActive || c.charge <= 0) return "";
+        long now = System.currentTimeMillis();
+        long at = c.activateAt > now ? c.activateAt : c.pendingAt > now ? c.pendingAt : 0;
+        if (at == 0) return "";
+        return "\n<white>Activates In: <yellow>" + Util.time((at - now + 999) / 1000);
+    }
+
     /** "Enabled" / "Disabled", as shown by the Claim Finder and claim info. */
     public String enabledText(Claim c) {
         return isShielded(c) ? "<green>Enabled" : "<blue>Disabled";

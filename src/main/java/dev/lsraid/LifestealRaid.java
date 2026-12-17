@@ -84,7 +84,7 @@ public final class LifestealRaid extends JavaPlugin {
             if (l == null) continue;
             World w = l.getWorld();
             if (!w.isChunkLoaded(c.chestX >> 4, c.chestZ >> 4)) continue;
-            holograms.show("claim:" + c.id, l.clone().add(0.5, 1.35, 0.5), Util.c("<gold><bold>Claim Chest"));
+            holograms.show("claim:" + c.id, l.clone().add(0.5, 1.35, 0.5), Util.c("<gold><bold>Claim Chest" + shields.hologramLine(c)));
         }
     }
 

@@ -100,8 +100,9 @@ public final class Util {
         return r == Math.floor(r) ? String.valueOf((long) r) : String.valueOf(r);
     }
 
-    /** 53s, 2m 56s */
+    /** 53s, 2m 56s, 1h 5m */
     public static String time(long secs) {
+        if (secs >= 3600) return (secs / 3600) + "h " + (secs % 3600 / 60) + "m";
         return secs >= 60 ? (secs / 60) + "m " + (secs % 60) + "s" : secs + "s";
     }
 }
