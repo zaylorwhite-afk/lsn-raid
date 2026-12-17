@@ -98,7 +98,7 @@ public final class ItemManager {
     public ItemStack spawner(EntityType type, int amount) {
         ItemStack it = new ItemStack(Material.SPAWNER, Math.max(1, Math.min(64, amount)));
         ItemMeta m = it.getItemMeta();
-        m.displayName(Util.c("<yellow>" + Util.pretty(type) + " Spawner"));
+        m.displayName(Util.c("<red>" + Util.pretty(type) + " Spawner"));
         m.lore(List.of(Util.c("<gray>Right-click a placed " + Util.pretty(type) + " Spawner"),
                 Util.c("<gray>with this to stack it.")));
         m.getPersistentDataContainer().set(keySpawner, PersistentDataType.STRING, type.name());

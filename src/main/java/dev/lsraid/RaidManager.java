@@ -97,13 +97,13 @@ public final class RaidManager {
         tags.put(p.getUniqueId(), until);
         if (old == null || old < now) {
             p.sendMessage(Util.c("<red>You are now in combat! Do not log out."));
-            p.sendActionBar(Util.c("<red>Combat " + secs + "s"));
+            p.sendActionBar(Util.c("<red>Combat " + Util.time(secs)));
         }
         plugin.artifacts.revokeFlight(p, "<red>Hermes flight disabled: you are in combat.");
     }
 
     public void tagRaid(Player p) {
-        tag(p, plugin.getConfig().getLong("combat.raid-tag-seconds", 180));
+        tag(p, plugin.getConfig().getLong("combat.raid-tag-seconds", 300));
     }
 
     public void tagPvp(Player p) {
@@ -522,7 +522,7 @@ public final class RaidManager {
                 it.remove();
                 if (p != null) p.sendActionBar(Util.c("<green>You are no longer in combat."));
             } else if (p != null) {
-                p.sendActionBar(Util.c("<red>Combat " + ((e.getValue() - now + 999) / 1000) + "s"));
+                p.sendActionBar(Util.c("<red>Combat " + Util.time((e.getValue() - now + 999) / 1000)));
             }
         }
 

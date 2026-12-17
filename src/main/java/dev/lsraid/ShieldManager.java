@@ -46,7 +46,7 @@ public final class ShieldManager {
 
     /** "Enabled" / "Disabled", as shown by the Claim Finder and claim info. */
     public String enabledText(Claim c) {
-        return isShielded(c) ? "<green>Enabled" : "<red>Disabled";
+        return isShielded(c) ? "<green>Enabled" : "<blue>Disabled";
     }
 
     /** Called when the server starts: automatic shields restart their countdown. */

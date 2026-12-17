@@ -93,4 +93,15 @@ public final class Util {
             p.getInventory().setItem(slot, copy);
         }
     }
+
+    /** 974 or 769.5: one decimal, dropped when it is zero. */
+    public static String num(double v) {
+        double r = Math.round(v * 10) / 10.0;
+        return r == Math.floor(r) ? String.valueOf((long) r) : String.valueOf(r);
+    }
+
+    /** 53s, 2m 56s */
+    public static String time(long secs) {
+        return secs >= 60 ? (secs / 60) + "m " + (secs % 60) + "s" : secs + "s";
+    }
 }

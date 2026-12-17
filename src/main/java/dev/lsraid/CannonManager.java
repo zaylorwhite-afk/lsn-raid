@@ -213,8 +213,9 @@ public final class CannonManager {
     }
 
     private String hpColor(double hp) {
-        if (hp > 600) return "<green>";
-        if (hp >= 300) return "<yellow>";
+        double max = plugin.getConfig().getDouble("cannon.health", 1000);
+        if (hp > max * 2 / 3) return "<green>";
+        if (hp > max / 3) return "<yellow>";
         return "<red>";
     }
 
@@ -231,12 +232,12 @@ public final class CannonManager {
             }
             ensureHitbox(c);
             String line3 = now < c.readyAt
-                    ? "<red>" + ((c.readyAt - now) / 1000 + 1) + "s"
+                    ? "<yellow>" + ((c.readyAt - now) / 1000 + 1) + "s"
                     : "<yellow>Right-Click with Ammo to Shoot";
-            String text = "<red><bold>Cannon</bold>\n"
-                    + "<gray>Health: " + hpColor(c.hp) + (int) Math.ceil(c.hp) + "\n"
+            String text = "<white><bold>Cannon</bold>\n"
+                    + "<white>Health: " + hpColor(c.hp) + Util.num(c.hp) + "\n"
                     + line3 + "\n"
-                    + "<gray>Shift-Click to rotate";
+                    + "<yellow>Shift-Click to rotate";
             Location top = new Location(w, c.x + 0.5, c.y + 0.5 + h / 2.0 + 0.2, c.z + 0.5);
             holo.show("cannon:" + c.id, top, Util.c(text));
         }

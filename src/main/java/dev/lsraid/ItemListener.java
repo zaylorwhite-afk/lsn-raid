@@ -161,11 +161,11 @@ public final class ItemListener implements Listener {
     // ---------------------------------------------------------------- claim finder
 
     private void info(Player p, Claim c) {
-        p.sendMessage(Util.c("<gold><bold>" + Util.name(c.owner) + "'s Claim"));
-        p.sendMessage(Util.c("<gray>Leader: <white>" + Util.name(c.owner)));
-        p.sendMessage(Util.c("<gray>Power: <white>" + plugin.claims.power(c)));
-        p.sendMessage(Util.c("<gray>Claim Size: <white>" + c.chunks.size() + " chunk" + (c.chunks.size() == 1 ? "" : "s")));
-        p.sendMessage(Util.c("<gray>Shield: " + plugin.shields.enabledText(c)));
+        p.sendMessage(Util.c("<yellow><bold>" + Util.name(c.owner) + "'s Claim"));
+        p.sendMessage(Util.c("<white>Leader: <yellow>" + Util.name(c.owner)));
+        p.sendMessage(Util.c("<white>Power: <gold>" + plugin.claims.power(c)));
+        p.sendMessage(Util.c("<white>Claim Size: <green>" + c.chunks.size()));
+        p.sendMessage(Util.c("<white>Shield: " + plugin.shields.enabledText(c)));
     }
 
     private void useFinder(Player p) {

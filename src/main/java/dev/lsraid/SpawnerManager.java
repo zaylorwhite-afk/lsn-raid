@@ -157,7 +157,7 @@ public final class SpawnerManager {
             }
             holo.show("spawner:" + s.world + ";" + s.x + ";" + s.y + ";" + s.z,
                     new Location(w, s.x + 0.5, s.y + 1.4, s.z + 0.5),
-                    Util.c("<yellow>" + Util.pretty(s.type) + " <gray>(<white>" + s.count + "x<gray>)"));
+                    Util.c("<red>" + Util.pretty(s.type) + " <white>(" + s.count + "x)"));
         }
     }
 
